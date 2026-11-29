@@ -21,13 +21,11 @@ INITIALISATION
     broader_direction := kStopped ||
     state := kNoObjective 
 DEFINITIONS
+    
+// only algorithm-related invariants, because the others are already in equipemnts
 CAN_MOVE_CONT(new_dir) == (
     new_dir: Direction & 
-    weight <= kMaxWeight &
-    n_passengers <= kMaxPassengers &
-    (new_dir = direction or direction = kStopped) &
-    door = kClosed &
-    is_maintenance = FALSE &
+    (new_dir = direction or direction = kStopped) & 
     (new_dir = kUp or new_dir = kDown) &
     (new_dir = kUp => level /= kNLevels) &
     (new_dir = kDown => level /= 1)
@@ -50,6 +48,16 @@ GET_OBJECTIVES_DOWN == (
 
 HAS_OBJECTIVE_UP == (GET_OBJECTIVES_UP /= {});
 HAS_OBJECTIVE_DOWN == (GET_OBJECTIVES_DOWN /= {});
+
+HAS_OBJECTIVE_AT_LEVEL_UP == (level : GET_OBJECTIVES_UP);
+HAS_OBJECTIVE_AT_LEVEL_DOWN == (level : GET_OBJECTIVES_DOWN);
+
+// this is trivially idemptotent, but saves a po
+HAS_OBJECTIVE_ABOVE_UP == ({lv | lv : GET_OBJECTIVES_UP & lv > level} /= {});
+HAS_OBJECTIVE_BELOW_DOWN == ({lv | lv : GET_OBJECTIVES_DOWN & lv < level} /= {});
+
+NEEDS_MOVE_UP == (broader_direction = kUp & level < kNLevels & HAS_OBJECTIVE_ABOVE_UP);
+NEEDS_MOVE_DOWN == (broader_direction = kDown & level > 1 & HAS_OBJECTIVE_BELOW_DOWN);
    
 CAN_CLOSE == ( (direction = kStopped &
     door = kOpen &
@@ -152,29 +160,29 @@ Working =
 PRE
     state = kWorking &
     door = kClosed &
-    weight <= kMaxWeight &
     broader_direction /= kStopped &
     is_maintenance = FALSE & 
     (direction = kUp => broader_direction = kUp) & 
-    (direction = kDown => broader_direction = kDown) & 
-    // I think this can break if someone cancels.
-    (broader_direction = kUp & HAS_OBJECTIVE_UP & min(GET_OBJECTIVES_UP) /= level => CAN_MOVE_CONT(kUp)) &
-    (broader_direction = kDown & HAS_OBJECTIVE_DOWN & max(GET_OBJECTIVES_DOWN) /= level => CAN_MOVE_CONT(kDown))
+    (direction = kDown => broader_direction = kDown) &
+    weight <= kMaxWeight & 
+    n_passengers <= kMaxPassengers &
+
+    (not(HAS_OBJECTIVE_AT_LEVEL_UP) & NEEDS_MOVE_UP => CAN_MOVE_CONT(kUp)) &
+    (not(HAS_OBJECTIVE_AT_LEVEL_DOWN) & NEEDS_MOVE_DOWN => CAN_MOVE_CONT(kDown))
 THEN
     IF maintenance_requested = TRUE THEN
         state := kOpening ||
         Stop
-    ELSIF broader_direction = kUp & HAS_OBJECTIVE_UP & min(GET_OBJECTIVES_UP) /= level &  CAN_MOVE_CONT(kUp) THEN
-             Move(broader_direction)
-    ELSIF broader_direction = kUp & HAS_OBJECTIVE_UP & min(GET_OBJECTIVES_UP) = level THEN
+    ELSIF broader_direction = kUp & HAS_OBJECTIVE_AT_LEVEL_UP THEN
          Stop ||
          state := kOpening
-         
-    ELSIF broader_direction = kDown & HAS_OBJECTIVE_DOWN & max(GET_OBJECTIVES_DOWN) /= level &  CAN_MOVE_CONT(kDown)  THEN
-         Move(broader_direction)
-    ELSIF broader_direction = kDown & HAS_OBJECTIVE_DOWN & max(GET_OBJECTIVES_DOWN) = level THEN
+    ELSIF broader_direction = kDown & HAS_OBJECTIVE_AT_LEVEL_DOWN THEN
         Stop ||
         state := kOpening
+    ELSIF NEEDS_MOVE_UP THEN
+        Move(broader_direction)
+    ELSIF NEEDS_MOVE_DOWN THEN
+        Move(broader_direction)
     ELSE
         Stop ||
         broader_direction := kStopped ||
@@ -187,7 +195,8 @@ NoObjective =
 PRE
     direction = kStopped  &
     state = kNoObjective &
-    is_maintenance = FALSE 
+    is_maintenance = FALSE &
+    door = kClosed
 THEN
    // elevator stopped and wants maintenance
    IF maintenance_requested = TRUE & door = kClosed THEN
