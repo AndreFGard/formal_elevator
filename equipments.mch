@@ -71,8 +71,7 @@ OPERATIONS
         new_direction: Direction &
         CAN_MOVE(new_direction) &
         (direction = kUp => level < kNLevels) &
-        (direction = kDown => level > 1) &
-        door_open_time <= kMaxDoorOpenTime
+        (direction = kDown => level > 1) 
     THEN
         IF new_direction = kUp THEN
             level := level + 1 ||
