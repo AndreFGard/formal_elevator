@@ -43,10 +43,7 @@ INVARIANT
     (weight > kMaxWeight => (direction = kStopped & door = kOpen)) &
     (n_passengers > kMaxPassengers => (direction = kStopped & door = kOpen)) &
     (door_open_time > 0 => door = kOpen) &
-    (door_blocked = TRUE => door = kOpen) &
-    
-     // saves many POs in controllers
-    (door = kClosed => weight <= kMaxWeight & n_passengers <= kMaxPassengers & is_maintenance = FALSE)
+    (door_blocked = TRUE => door = kOpen)
 INITIALISATION
     level := 1 ||
     direction := kStopped ||
@@ -72,8 +69,10 @@ OPERATIONS
     Move(new_direction) =
     PRE
         new_direction: Direction &
-        new_direction /= kStopped &
-        CAN_MOVE(new_direction)
+        CAN_MOVE(new_direction) &
+        (direction = kUp => level < kNLevels) &
+        (direction = kDown => level > 1) &
+        door_open_time <= kMaxDoorOpenTime
     THEN
         IF new_direction = kUp THEN
             level := level + 1 ||

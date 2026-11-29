@@ -25,10 +25,7 @@ INVARIANT
     press_time : valid_buttons --> NATURAL &
     leds : valid_buttons --> LedState &
     pressed_buttons : POW(valid_buttons) &
-    blink_time : valid_buttons --> NATURAL &
-    
-    // helps controller
-    (up_requests \/ down_requests \/ requests) <: 1..(kNLevels)
+    blink_time : valid_buttons --> NATURAL
 INITIALISATION
     requests := {} ||
     up_requests := {} ||

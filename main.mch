@@ -14,25 +14,12 @@ VARIABLES
 INVARIANT
     exception : BOOL & 
     exception = FALSE &
-    phase : CyclePhase &
-
-    // the preconditions to each state after we transition to it
-    (state = kNoObjective => direction = kStopped & door = kClosed & is_maintenance = FALSE) &
-    (state = kOpening     => direction = kStopped & door = kClosed & is_maintenance = FALSE) &
-    (state = kClosing     => direction = kStopped & door = kOpen) &
-    (state = kMaintenance => direction = kStopped & door = kOpen) &
-    (state = kWorking     => door = kClosed & is_maintenance = FALSE & broader_direction /= kStopped &
-                             (direction = kUp => broader_direction = kUp) & (direction = kDown => broader_direction = kDown)) &
-    (door = kClosed => weight <= kMaxWeight & n_passengers <= kMaxPassengers) &
-    (state = kWorking & door = kClosed & NEEDS_MOVE_UP_MAIN   => CAN_MOVE_CONT_MAIN(kUp)) &
-    (state = kWorking & door = kClosed & NEEDS_MOVE_DOWN_MAIN => CAN_MOVE_CONT_MAIN(kDown)) &
-
-    state /= kWaitingBoarding
+    phase : CyclePhase
 INITIALISATION
     exception := FALSE ||
     phase := MAIN
 DEFINITIONS
-CAN_MOVE_CONT_MAIN(new_dir) == (
+    CAN_MOVE_MAIN(new_dir) == (
     new_dir: Direction & 
     weight <= kMaxWeight &
     n_passengers <= kMaxPassengers &
@@ -48,20 +35,20 @@ CAN_MOVE_CONT_MAIN(new_dir) == (
 ALL_MAIN == (requests \/ up_requests \/ down_requests);
 
 GET_UP_MAIN == (
-    {lv | lv : requests  & lv >= level}  \/ {lv | lv : up_requests  & lv >= level}
-     \/ {lv | lv : down_requests & lv > level & !gg .(gg : ALL_MAIN => gg <= lv)}
+    {lv | lv : requests \/ up_requests & lv >= level} \/
+    {lv | lv : down_requests & lv > level & !gg .(gg : ALL_MAIN => gg <= lv)}
 );
 
 GET_DOWN_MAIN == (
-    {lv | lv : requests  & lv <= level}  \/ {lv | lv : down_requests  & lv <= level}
-    \/ {lv | lv : up_requests & lv < level & !gg .(gg : ALL_MAIN => gg >= lv)}
+    {lv | lv : requests \/ down_requests & lv <= level} \/
+    {lv | lv : up_requests & lv < level & !gg .(gg : ALL_MAIN => gg >= lv)}
 );
 
-HAS_UP_ABOVE_MAIN == ({lv | lv : GET_UP_MAIN & lv > level} /= {});
-HAS_DOWN_BELOW_MAIN == ({lv | lv : GET_DOWN_MAIN & lv < level} /= {});
+HAS_UP_MAIN == (GET_UP_MAIN /= {});
+HAS_DOWN_MAIN == (GET_DOWN_MAIN /= {});
 
-NEEDS_MOVE_UP_MAIN == (broader_direction = kUp & level < kNLevels & HAS_UP_ABOVE_MAIN);
-NEEDS_MOVE_DOWN_MAIN == (broader_direction = kDown & level > 1 & HAS_DOWN_BELOW_MAIN)
+TARGET_UP_MAIN == min(GET_UP_MAIN);
+TARGET_DOWN_MAIN == max(GET_DOWN_MAIN)
 
 OPERATIONS
     TickMain =
@@ -70,13 +57,15 @@ OPERATIONS
     THEN
         IF state = kNoObjective THEN
             NoObjective
-        ELSIF state = kWorking THEN
+        ELSIF state = kWorking &
+              (broader_direction = kUp & HAS_UP_MAIN & TARGET_UP_MAIN /= level => CAN_MOVE_MAIN(broader_direction)) &
+              (broader_direction = kDown & HAS_DOWN_MAIN & TARGET_DOWN_MAIN /= level => CAN_MOVE_MAIN(broader_direction)) THEN
             Working
-        ELSIF state = kOpening THEN
+        ELSIF state = kOpening & direction = kStopped & door = kClosed THEN
             Opening
         ELSIF state = kClosing THEN
             Closing
-        ELSIF state = kMaintenance THEN
+        ELSIF state = kMaintenance & direction = kStopped & door = kOpen THEN
             Maintenance
         ELSE
             exception := TRUE

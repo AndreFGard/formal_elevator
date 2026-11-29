@@ -11,21 +11,32 @@ SETS
     MainState = {kNoObjective, kMaintenance, kWorking,kClosing,kOpening,kWaitingBoarding}
 VARIABLES
     broader_direction,    
-    state
+    state,
+    objective
 INVARIANT
     broader_direction : Direction &
     state: MainState &
+    objective : 1..kNLevels &
     
-    (up_requests \/ down_requests \/ requests) <: 1..(kNLevels)
+    //Some can be moved to main to save POs
+    (state = kNoObjective => direction = kStopped) &
+    (broader_direction = kStopped => state /= kWorking) &
+    (is_maintenance = TRUE => state = kMaintenance) &
+    (state = kOpening => is_maintenance = FALSE) &
+    (state = kWorking => door = kClosed & broader_direction /= kStopped)
+    
 INITIALISATION
     broader_direction := kStopped ||
-    state := kNoObjective 
+    state := kNoObjective ||
+    objective := 1 
 DEFINITIONS
-    
-// only algorithm-related invariants, because the others are already in equipemnts
 CAN_MOVE_CONT(new_dir) == (
     new_dir: Direction & 
-    (new_dir = direction or direction = kStopped) & 
+    weight <= kMaxWeight &
+    n_passengers <= kMaxPassengers &
+    (new_dir = direction or direction = kStopped) &
+    door = kClosed &
+    is_maintenance = FALSE &
     (new_dir = kUp or new_dir = kDown) &
     (new_dir = kUp => level /= kNLevels) &
     (new_dir = kDown => level /= 1)
@@ -35,29 +46,19 @@ ALL_OBJECTIVES == (requests \/ up_requests \/ down_requests);
 
 //TODO we can idempotently filter for >= level and save a PO.
 GET_OBJECTIVES_UP == (
-    {lv | lv : requests  & lv >= level}  \/ {lv | lv : up_requests  & lv >= level} 
+    {lv | lv : requests \/ up_requests  & lv >= level} \/
     // If theres a down request above all other requests, the elevator will never be above it 
     // to catch it on the way down, so I must go up towards it.
-     \/ {lv | lv : down_requests & lv > level & !gg .(gg : ALL_OBJECTIVES => gg <= lv)}    
+    {lv | lv : down_requests & lv > level & !gg .(gg : ALL_OBJECTIVES => gg <= lv)}    
 );
 
 GET_OBJECTIVES_DOWN == (
-    {lv | lv : requests  & lv <= level}  \/ {lv | lv : down_requests  & lv <= level} 
-    \/ {lv | lv : up_requests & lv < level & !gg .(gg : ALL_OBJECTIVES => gg >= lv)}
+    {lv | lv : requests \/ down_requests  & lv <= level} \/
+    {lv | lv : up_requests & lv < level & !gg .(gg : ALL_OBJECTIVES => gg >= lv)}
 );
 
 HAS_OBJECTIVE_UP == (GET_OBJECTIVES_UP /= {});
 HAS_OBJECTIVE_DOWN == (GET_OBJECTIVES_DOWN /= {});
-
-HAS_OBJECTIVE_AT_LEVEL_UP == (level : GET_OBJECTIVES_UP);
-HAS_OBJECTIVE_AT_LEVEL_DOWN == (level : GET_OBJECTIVES_DOWN);
-
-// this is trivially idemptotent, but saves a po
-HAS_OBJECTIVE_ABOVE_UP == ({lv | lv : GET_OBJECTIVES_UP & lv > level} /= {});
-HAS_OBJECTIVE_BELOW_DOWN == ({lv | lv : GET_OBJECTIVES_DOWN & lv < level} /= {});
-
-NEEDS_MOVE_UP == (broader_direction = kUp & level < kNLevels & HAS_OBJECTIVE_ABOVE_UP);
-NEEDS_MOVE_DOWN == (broader_direction = kDown & level > 1 & HAS_OBJECTIVE_BELOW_DOWN);
    
 CAN_CLOSE == ( (direction = kStopped &
     door = kOpen &
@@ -161,28 +162,41 @@ PRE
     state = kWorking &
     door = kClosed &
     broader_direction /= kStopped &
-    is_maintenance = FALSE & 
     (direction = kUp => broader_direction = kUp) & 
-    (direction = kDown => broader_direction = kDown) &
-    weight <= kMaxWeight & 
-    n_passengers <= kMaxPassengers &
-
-    (not(HAS_OBJECTIVE_AT_LEVEL_UP) & NEEDS_MOVE_UP => CAN_MOVE_CONT(kUp)) &
-    (not(HAS_OBJECTIVE_AT_LEVEL_DOWN) & NEEDS_MOVE_DOWN => CAN_MOVE_CONT(kDown))
+    (direction = kDown => broader_direction = kDown) & 
+    // I think this can break if someone cancels.
+    (broader_direction = kUp & HAS_OBJECTIVE_UP & min(GET_OBJECTIVES_UP) /= level => CAN_MOVE_CONT(kUp)) &
+    (broader_direction = kDown & HAS_OBJECTIVE_DOWN & max(GET_OBJECTIVES_DOWN) /= level => CAN_MOVE_CONT(kDown))
 THEN
     IF maintenance_requested = TRUE THEN
         state := kOpening ||
         Stop
-    ELSIF broader_direction = kUp & HAS_OBJECTIVE_AT_LEVEL_UP THEN
-         Stop ||
-         state := kOpening
-    ELSIF broader_direction = kDown & HAS_OBJECTIVE_AT_LEVEL_DOWN THEN
-        Stop ||
-        state := kOpening
-    ELSIF NEEDS_MOVE_UP THEN
-        Move(broader_direction)
-    ELSIF NEEDS_MOVE_DOWN THEN
-        Move(broader_direction)
+    ELSIF broader_direction = kUp & HAS_OBJECTIVE_UP THEN
+        LET temp BE
+            temp = min(GET_OBJECTIVES_UP)
+        IN  
+            ASSERT min(GET_OBJECTIVES_UP) >= level & (temp /= level => CAN_MOVE_CONT(kUp)) & temp >= level & temp: 1..kNLevels THEN 
+             objective :=  temp ||
+             IF temp /= level THEN
+                 Move(broader_direction)
+             ELSE
+                 Stop || state := kOpening
+             END
+            END
+        END 
+    ELSIF broader_direction = kDown & HAS_OBJECTIVE_DOWN THEN
+        LET temp BE
+            temp = max(GET_OBJECTIVES_DOWN)
+        IN 
+            ASSERT (temp /= level => CAN_MOVE_CONT(kDown))  & temp <= level & temp : 1..kNLevels THEN 
+                 objective := temp ||
+                 IF temp /= level THEN
+                     Move(broader_direction)
+                 ELSE
+                     Stop || state := kOpening
+                 END
+            END
+        END    
     ELSE
         Stop ||
         broader_direction := kStopped ||
@@ -195,15 +209,14 @@ NoObjective =
 PRE
     direction = kStopped  &
     state = kNoObjective &
-    is_maintenance = FALSE &
-    door = kClosed
+    is_maintenance = FALSE 
 THEN
    // elevator stopped and wants maintenance
    IF maintenance_requested = TRUE & door = kClosed THEN
        state := kOpening
    // is idle and twwo concurrent requests
    ELSIF  HAS_OBJECTIVE_UP & HAS_OBJECTIVE_DOWN & broader_direction = kStopped  & door = kClosed THEN
-   
+       ASSERT broader_direction = kStopped & min(GET_OBJECTIVES_UP) >= level & max(GET_OBJECTIVES_DOWN) <= level THEN
            LET closest_up,closest_down BE 
                closest_up = min(GET_OBJECTIVES_UP) - level &
                closest_down = level - max(GET_OBJECTIVES_DOWN)
@@ -215,7 +228,8 @@ THEN
                END ||
                state := kWorking
            END
-
+       END
+       
    // continue up
    ELSIF HAS_OBJECTIVE_UP & broader_direction /= kDown & door = kClosed THEN 
        state := kWorking ||
