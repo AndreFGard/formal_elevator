@@ -7,15 +7,15 @@ SETS
 CONSTANTS
     kNLevels, kMaxDoorOpenTime, kMaxWeight, kMaxPassengers
 PROPERTIES
-    kNLevels : NATURAL &
+    kNLevels : NAT &
     kNLevels = 5 &
-    kMaxDoorOpenTime : NATURAL &
+    kMaxDoorOpenTime : NAT &
     // Represetns 120s
     kMaxDoorOpenTime = 4 &
-    kMaxWeight : NATURAL &
+    kMaxWeight : NAT &
     // Represents 450  
     kMaxWeight = 5 &
-    kMaxPassengers : NATURAL &
+    kMaxPassengers : NAT &
     kMaxPassengers = 6
 VARIABLES
     level,
@@ -32,9 +32,10 @@ INVARIANT
     direction : Direction &
     door : DoorState &
     door_blocked: BOOL &
-    door_open_time : NATURAL &
-    weight : NATURAL &
-    n_passengers : NATURAL &
+    door_open_time : NAT &
+    door_open_time <= kMaxDoorOpenTime &
+    weight : NAT &
+    n_passengers : NAT &
     is_maintenance : BOOL &
     maintenance_requested: BOOL  &
     
@@ -43,7 +44,10 @@ INVARIANT
     (weight > kMaxWeight => (direction = kStopped & door = kOpen)) &
     (n_passengers > kMaxPassengers => (direction = kStopped & door = kOpen)) &
     (door_open_time > 0 => door = kOpen) &
-    (door_blocked = TRUE => door = kOpen)
+    (door_blocked = TRUE => door = kOpen) &
+    
+     // saves many POs in controllers
+    (door = kClosed => weight <= kMaxWeight & n_passengers <= kMaxPassengers & is_maintenance = FALSE)
 INITIALISATION
     level := 1 ||
     direction := kStopped ||
@@ -69,10 +73,8 @@ OPERATIONS
     Move(new_direction) =
     PRE
         new_direction: Direction &
-        CAN_MOVE(new_direction) &
-        (direction = kUp => level < kNLevels) &
-        (direction = kDown => level > 1) &
-        door_open_time <= kMaxDoorOpenTime
+        new_direction /= kStopped &
+        CAN_MOVE(new_direction)
     THEN
         IF new_direction = kUp THEN
             level := level + 1 ||
@@ -104,10 +106,15 @@ OPERATIONS
      END;
     // Updates anything regarding timers.
     TickDoor = BEGIN
-        IF door = kOpen THEN door_open_time := min({door_open_time + 1, kMaxDoorOpenTime}) END
+        IF door = kOpen THEN
+           IF door_open_time + 1 < kMaxDoorOpenTime THEN
+               door_open_time :=  door_open_time + 1
+           ELSE
+            door_open_time := kMaxDoorOpenTime
+           END
+        END
     END;
     
-    // WEIGHT & PASSENGERS
     AddPassenger(weighs) = 
     PRE
         direction = kStopped & 
@@ -165,5 +172,4 @@ OPERATIONS
     ToggleMaintenanceKey = BEGIN
         maintenance_requested := bool(maintenance_requested = FALSE)
     END
- 
 END
