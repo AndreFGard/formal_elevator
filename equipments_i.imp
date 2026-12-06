@@ -1,0 +1,172 @@
+/* equipments_i
+ * Author: guaxim
+ * Creation date: 30/11/2026
+ */
+
+IMPLEMENTATION equipments_i
+REFINES equipments
+    
+CONCRETE_VARIABLES
+    level,
+    direction,
+    door,
+    door_open_time,
+    door_blocked,
+    weight,
+    n_passengers,
+    is_maintenance,
+    maintenance_requested
+PROPERTIES
+    kMaxWeight : NAT & 
+    kNLevels : NAT & 
+    kMaxPassengers: NAT
+VALUES
+    kNLevels = 5;
+    kMaxPassengers = 6;
+    kMaxWeight = 5 ;
+    kMaxDoorOpenTime = 4
+INITIALISATION
+    level := 1 ;
+    direction := kStopped ;
+    door := kClosed ;
+    door_blocked := FALSE ;
+    door_open_time := 0 ;
+    weight := 0 ;
+    n_passengers := 0 ;
+    is_maintenance := FALSE ;
+    maintenance_requested := FALSE
+INVARIANT
+    level : 1..(kNLevels) &
+    direction : Direction &
+    door : DoorState &
+    door_blocked: BOOL &
+    door_open_time : NAT &
+    door_open_time <= kMaxDoorOpenTime &
+    weight : NAT &
+    n_passengers : NAT &
+    is_maintenance : BOOL &
+    maintenance_requested: BOOL  &
+    
+    (is_maintenance = TRUE => direction = kStopped & door = kOpen) &
+    (direction /= kStopped => door = kClosed) &
+    (weight > kMaxWeight => (direction = kStopped & door = kOpen)) &
+    (n_passengers > kMaxPassengers => (direction = kStopped & door = kOpen)) &
+    (door_open_time > 0 => door = kOpen) &
+    (door_blocked = TRUE => door = kOpen) &
+    
+     // saves many POs in controllers
+    (door = kClosed => weight <= kMaxWeight & n_passengers <= kMaxPassengers & is_maintenance = FALSE)
+
+DEFINITIONS
+    CAN_MOVE(dir) == (
+        weight <= kMaxWeight &
+        n_passengers <= kMaxPassengers &
+        dir : Direction &
+        (dir = direction or direction = kStopped) &
+        door = kClosed &
+        is_maintenance = FALSE &
+        (dir = kUp or dir = kDown) &
+        (dir = kUp => level /= kNLevels) &
+        (dir = kDown => level /= 1))
+
+
+OPERATIONS
+    Move(new_direction) =
+    BEGIN
+        IF new_direction = kUp THEN
+            level := level + 1 ;
+            direction := new_direction
+        ELSE
+            level := level - 1 ;
+            direction := new_direction
+        END
+    END;
+
+
+    // DOOR
+    Stop = BEGIN
+        direction := kStopped
+    END;
+
+
+
+    OpenDoor =
+    BEGIN
+        door:= kOpen
+    END;
+
+
+
+    CloseDoor = BEGIN
+        door := kClosed;
+        door_open_time := 0
+     END;
+
+
+    // Updates anything regarding timers.
+    TickDoor = BEGIN
+    IF door = kOpen THEN
+       VAR temp IN
+           temp := door_open_time + 1;            
+           IF temp < kMaxDoorOpenTime THEN
+               door_open_time := temp
+           ELSE
+            door_open_time := kMaxDoorOpenTime
+           END
+       END
+    END
+    END;
+
+
+
+    // WEIGHT & PASSENGERS
+    AddPassenger(weighs) =
+    BEGIN
+        weight := weight + weighs ;
+        n_passengers := n_passengers + 1
+    END;
+
+
+
+    RemovePassenger(weighs) =
+    BEGIN
+        weight := weight - weighs ;
+        n_passengers := n_passengers - 1
+    END;
+
+
+
+    BlockDoor =
+    BEGIN    
+        door_blocked := TRUE
+    END;
+
+
+
+    UnblockDoor =
+    BEGIN
+        door_blocked := FALSE
+    END;
+
+
+
+    //MAINTENANCE
+    EnableMaintenance =
+    BEGIN
+        is_maintenance := TRUE
+    END;
+
+
+
+     DisableMaintenance =
+     BEGIN
+         is_maintenance := FALSE
+     END;
+
+
+
+    ToggleMaintenanceKey = BEGIN
+        maintenance_requested := bool(maintenance_requested = FALSE)
+    END
+
+ END
