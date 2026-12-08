@@ -71,6 +71,13 @@ DEFINITIONS
 
 
 OPERATIONS
+    is <-- get_maintenance = 
+    BEGIN
+        is := is_maintenance
+    END;
+    
+        
+
     Move(new_direction) =
     BEGIN
         IF new_direction = kUp THEN

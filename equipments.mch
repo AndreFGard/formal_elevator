@@ -70,6 +70,12 @@ DEFINITIONS
         (dir = kUp => level /= kNLevels) &
         (dir = kDown => level /= 1))
 OPERATIONS
+    is <-- get_maintenance = 
+    BEGIN
+        is := is_maintenance
+    END;
+    
+    
     Move(new_direction) =
     PRE
         new_direction: Direction &
