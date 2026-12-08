@@ -1,0 +1,490 @@
+IMPLEMENTATION
+    buttons_i
+
+REFINES
+    buttons
+
+SEES
+    equipments
+
+CONCRETE_VARIABLES
+    c_requests,
+    c_up_requests,
+    c_down_requests,
+    c_press_time_internal,
+    c_press_time_up,
+    c_press_time_down,
+    c_leds_internal,
+    c_leds_up,
+    c_leds_down,
+    c_pressed_internal,
+    c_pressed_up,
+    c_pressed_down,
+    c_blink_time_internal,
+    c_blink_time_up,
+    c_blink_time_down
+
+INVARIANT
+    c_requests : (0..4) --> BOOL &
+    c_up_requests : (0..4) --> BOOL &
+    c_down_requests : (0..4) --> BOOL &
+
+    c_press_time_internal : (0..4) --> INT &
+    c_press_time_up : (0..4) --> INT &
+    c_press_time_down : (0..4) --> INT &
+
+    c_leds_internal : (0..4) --> LedState &
+    c_leds_up : (0..4) --> LedState &
+    c_leds_down : (0..4) --> LedState &
+
+    c_pressed_internal : (0..4) --> BOOL &
+    c_pressed_up : (0..4) --> BOOL &
+    c_pressed_down : (0..4) --> BOOL &
+
+    c_blink_time_internal : (0..4) --> INT &
+    c_blink_time_up : (0..4) --> INT &
+    c_blink_time_down : (0..4) --> INT &
+
+    !ii.(ii : 0..4 => c_press_time_internal(ii) : 0..3) &
+    !ii.(ii : 0..4 => c_press_time_up(ii) : 0..3) &
+    !ii.(ii : 0..4 => c_press_time_down(ii) : 0..3) &
+    !ii.(ii : 0..4 => c_blink_time_internal(ii) : 0..1) &
+    !ii.(ii : 0..4 => c_blink_time_up(ii) : 0..1) &
+    !ii.(ii : 0..4 => c_blink_time_down(ii) : 0..1) &
+
+    requests = { nn | nn : 1..kNLevels & c_requests(nn-1) = TRUE } &
+    up_requests = { nn | nn : 1..(kNLevels-1) & c_up_requests(nn-1) = TRUE } &
+    down_requests = { nn | nn : 2..kNLevels & c_down_requests(nn-1) = TRUE } &
+
+    pressed_buttons =
+        ({INTERNAL} * { nn | nn : 1..kNLevels & c_pressed_internal(nn-1) = TRUE }) \/
+        ({UP} * { nn | nn : 1..(kNLevels-1) & c_pressed_up(nn-1) = TRUE }) \/
+        ({DOWN} * { nn | nn : 2..kNLevels & c_pressed_down(nn-1) = TRUE }) &
+
+    !nn.(nn : 1..kNLevels =>
+        (press_time(INTERNAL |-> nn) = c_press_time_internal(nn-1) or
+         (press_time(INTERNAL |-> nn) >= 3 & c_press_time_internal(nn-1) = 3))) &
+    !nn.(nn : 1..(kNLevels-1) =>
+        (press_time(UP |-> nn) = c_press_time_up(nn-1) or
+         (press_time(UP |-> nn) >= 3 & c_press_time_up(nn-1) = 3))) &
+    !nn.(nn : 2..kNLevels =>
+        (press_time(DOWN |-> nn) = c_press_time_down(nn-1) or
+         (press_time(DOWN |-> nn) >= 3 & c_press_time_down(nn-1) = 3))) &
+
+    !nn.(nn : 1..kNLevels =>
+        leds(INTERNAL |-> nn) = c_leds_internal(nn-1)) &
+    !nn.(nn : 1..(kNLevels-1) =>
+        leds(UP |-> nn) = c_leds_up(nn-1)) &
+    !nn.(nn : 2..kNLevels =>
+        leds(DOWN |-> nn) = c_leds_down(nn-1)) &
+
+    !nn.(nn : 1..kNLevels =>
+        blink_time(INTERNAL |-> nn) = c_blink_time_internal(nn-1)) &
+    !nn.(nn : 1..(kNLevels-1) =>
+        blink_time(UP |-> nn) = c_blink_time_up(nn-1)) &
+    !nn.(nn : 2..kNLevels =>
+        blink_time(DOWN |-> nn) = c_blink_time_down(nn-1)) &
+
+    !bb.((bb : valid_buttons & bb : pressed_buttons &
+         bb : (({INTERNAL} * requests) \/ ({UP} * up_requests) \/ ({DOWN} * down_requests)))
+        => press_time(bb) < 3)
+
+INITIALISATION
+BEGIN
+    VAR ii IN
+        ii := 0;
+        WHILE ii < 5 DO
+            c_requests(ii) := FALSE;
+            c_up_requests(ii) := FALSE;
+            c_down_requests(ii) := FALSE;
+
+            c_press_time_internal(ii) := 0;
+            c_press_time_up(ii) := 0;
+            c_press_time_down(ii) := 0;
+
+            c_leds_internal(ii) := OFF;
+            c_leds_up(ii) := OFF;
+            c_leds_down(ii) := OFF;
+
+            c_pressed_internal(ii) := FALSE;
+            c_pressed_up(ii) := FALSE;
+            c_pressed_down(ii) := FALSE;
+
+            c_blink_time_internal(ii) := 0;
+            c_blink_time_up(ii) := 0;
+            c_blink_time_down(ii) := 0;
+
+            ii := ii + 1
+        INVARIANT
+            ii : 0..5
+        VARIANT
+            5-ii
+        END
+    END
+END
+
+OPERATIONS
+
+    tick_buttons =
+    BEGIN
+        VAR ii, has_int3, has_other, chosen, chosen_found,
+            pressed_value, press_time_value, led_value,
+            blink_time_value, request_value IN
+
+            has_int3 := FALSE;
+            has_other := FALSE;
+            chosen_found := FALSE;
+            chosen := 0;
+
+            ii := 0;
+            WHILE ii < 5 DO
+                pressed_value := c_pressed_internal(ii);
+                IF pressed_value = TRUE THEN
+                    press_time_value := c_press_time_internal(ii);
+                    IF press_time_value < 3 THEN
+                        c_press_time_internal(ii) := press_time_value + 1
+                    END
+                END;
+
+                IF ii < 4 THEN
+                    pressed_value := c_pressed_up(ii);
+                    IF pressed_value = TRUE THEN
+                        press_time_value := c_press_time_up(ii);
+                        IF press_time_value < 3 THEN
+                            c_press_time_up(ii) := press_time_value + 1
+                        END
+                    END
+                END;
+
+                IF ii > 0 THEN
+                    pressed_value := c_pressed_down(ii);
+                    IF pressed_value = TRUE THEN
+                        press_time_value := c_press_time_down(ii);
+                        IF press_time_value < 3 THEN
+                            c_press_time_down(ii) := press_time_value + 1
+                        END
+                    END
+                END;
+
+                ii := ii + 1
+            INVARIANT
+                ii : 0..5
+            VARIANT
+                5-ii
+            END;
+
+            ii := 0;
+            WHILE ii < 5 DO
+                led_value := c_leds_internal(ii);
+                IF led_value = BLINK THEN
+                    blink_time_value := c_blink_time_internal(ii);
+                    IF blink_time_value = 1 THEN
+                        request_value := c_requests(ii);
+                        IF request_value = TRUE THEN
+                            c_leds_internal(ii) := ON
+                        ELSE
+                            c_leds_internal(ii) := OFF
+                        END;
+                        c_blink_time_internal(ii) := 0
+                    ELSE
+                        c_blink_time_internal(ii) := 1
+                    END
+                END;
+
+                IF ii < 4 THEN
+                    led_value := c_leds_up(ii);
+                    IF led_value = BLINK THEN
+                        blink_time_value := c_blink_time_up(ii);
+                        IF blink_time_value = 1 THEN
+                            request_value := c_up_requests(ii);
+                            IF request_value = TRUE THEN
+                                c_leds_up(ii) := ON
+                            ELSE
+                                c_leds_up(ii) := OFF
+                            END;
+                            c_blink_time_up(ii) := 0
+                        ELSE
+                            c_blink_time_up(ii) := 1
+                        END
+                    END
+                END;
+
+                IF ii > 0 THEN
+                    led_value := c_leds_down(ii);
+                    IF led_value = BLINK THEN
+                        blink_time_value := c_blink_time_down(ii);
+                        IF blink_time_value = 1 THEN
+                            request_value := c_down_requests(ii);
+                            IF request_value = TRUE THEN
+                                c_leds_down(ii) := ON
+                            ELSE
+                                c_leds_down(ii) := OFF
+                            END;
+                            c_blink_time_down(ii) := 0
+                        ELSE
+                            c_blink_time_down(ii) := 1
+                        END
+                    END
+                END;
+
+                ii := ii + 1
+            INVARIANT
+                ii : 0..5
+            VARIANT
+                5-ii
+            END;
+
+
+            ii := 0;
+            WHILE ii < 5 DO
+                request_value := c_requests(ii);
+                IF request_value = TRUE THEN
+                    pressed_value := c_pressed_internal(ii);
+                    IF pressed_value = TRUE THEN
+                        press_time_value := c_press_time_internal(ii);
+                        IF press_time_value = 3 THEN
+                            has_int3 := TRUE;
+                            IF chosen_found = FALSE THEN
+                                chosen := ii;
+                                chosen_found := TRUE
+                            END
+                        ELSE
+                            has_other := TRUE
+                        END
+                    ELSE
+                        has_other := TRUE
+                    END
+                END;
+
+                ii := ii + 1
+            INVARIANT
+                ii : 0..5
+            VARIANT
+                5-ii
+            END;
+
+
+            ii := 0;
+            WHILE ii < 5 DO
+                IF ii < 4 THEN
+                    request_value := c_up_requests(ii);
+                    IF request_value = TRUE THEN
+                        pressed_value := c_pressed_up(ii);
+                        IF pressed_value = TRUE THEN
+                            press_time_value := c_press_time_up(ii);
+                            IF press_time_value = 3 THEN
+                                c_up_requests(ii) := FALSE;
+                                c_leds_up(ii) := OFF;
+                                c_press_time_up(ii) := 0
+                            END
+                        END
+                    END
+                END;
+
+                IF ii > 0 THEN
+                    request_value := c_down_requests(ii);
+                    IF request_value = TRUE THEN
+                        pressed_value := c_pressed_down(ii);
+                        IF pressed_value = TRUE THEN
+                            press_time_value := c_press_time_down(ii);
+                            IF press_time_value = 3 THEN
+                                c_down_requests(ii) := FALSE;
+                                c_leds_down(ii) := OFF;
+                                c_press_time_down(ii) := 0
+                            END
+                        END
+                    END
+                END;
+
+                ii := ii + 1
+            INVARIANT
+                ii : 0..5
+            VARIANT
+                5-ii
+            END;
+
+
+            IF has_int3 = TRUE THEN
+                ii := 0;
+                WHILE ii < 5 DO
+                    request_value := c_requests(ii);
+                    IF request_value = TRUE THEN
+                        pressed_value := c_pressed_internal(ii);
+                        IF pressed_value = TRUE THEN
+                            press_time_value := c_press_time_internal(ii);
+                            IF press_time_value = 3 THEN
+                                c_press_time_internal(ii) := 0;
+                                IF has_other = TRUE THEN
+                                    c_requests(ii) := FALSE;
+                                    c_leds_internal(ii) := OFF
+                                ELSE
+                                    IF ii = chosen THEN
+                                        c_leds_internal(ii) := BLINK;
+                                        c_blink_time_internal(ii) := 0
+                                    ELSE
+                                        c_requests(ii) := FALSE;
+                                        c_leds_internal(ii) := OFF
+                                    END
+                                END
+                            END
+                        END
+                    END;
+
+                    ii := ii + 1
+                INVARIANT
+                    ii : 0..5
+                VARIANT
+                    5-ii
+                END
+            END
+        END
+    END;
+
+    press_level(num) =
+    BEGIN
+        VAR floor_index, maintenance_mode IN
+            floor_index := num - 1;
+            maintenance_mode <-- get_maintenance;
+            IF maintenance_mode = FALSE THEN
+                c_requests(floor_index) := TRUE;
+                c_leds_internal(floor_index) := ON;
+                c_pressed_internal(floor_index) := TRUE;
+                c_press_time_internal(floor_index) := 0
+            ELSE
+                c_leds_internal(floor_index) := BLINK;
+                c_blink_time_internal(floor_index) := 0
+            END
+        END
+    END;
+
+    press_up(num) =
+    BEGIN
+        VAR floor_index, maintenance_mode IN
+            floor_index := num - 1;
+            maintenance_mode <-- get_maintenance;
+            IF maintenance_mode = FALSE THEN
+                c_up_requests(floor_index) := TRUE;
+                c_leds_up(floor_index) := ON;
+                c_pressed_up(floor_index) := TRUE;
+                c_press_time_up(floor_index) := 0
+            ELSE
+                c_leds_up(floor_index) := BLINK;
+                c_blink_time_up(floor_index) := 0
+            END
+        END
+    END;
+
+    press_down(num) =
+    BEGIN
+        VAR floor_index, maintenance_mode IN
+            floor_index := num - 1;
+            maintenance_mode <-- get_maintenance;
+            IF maintenance_mode = FALSE THEN
+                c_down_requests(floor_index) := TRUE;
+                c_leds_down(floor_index) := ON;
+                c_pressed_down(floor_index) := TRUE;
+                c_press_time_down(floor_index) := 0
+            ELSE
+                c_leds_down(floor_index) := BLINK;
+                c_blink_time_down(floor_index) := 0
+            END
+        END
+    END;
+
+    release_level(num) =
+    BEGIN
+        VAR floor_index IN
+            floor_index := num - 1;
+            c_pressed_internal(floor_index) := FALSE;
+            c_press_time_internal(floor_index) := 0
+        END
+    END;
+
+    release_up(num) =
+    BEGIN
+        VAR floor_index IN
+            floor_index := num - 1;
+            c_pressed_up(floor_index) := FALSE;
+            c_press_time_up(floor_index) := 0
+        END
+    END;
+
+    release_down(num) =
+    BEGIN
+        VAR floor_index IN
+            floor_index := num - 1;
+            c_pressed_down(floor_index) := FALSE;
+            c_press_time_down(floor_index) := 0
+        END
+    END;
+
+    clear_all =
+    BEGIN
+        VAR ii IN
+            ii := 0;
+            WHILE ii < 5 DO
+                c_requests(ii) := FALSE;
+                c_up_requests(ii) := FALSE;
+                c_down_requests(ii) := FALSE;
+
+                c_press_time_internal(ii) := 0;
+                c_press_time_up(ii) := 0;
+                c_press_time_down(ii) := 0;
+
+                c_leds_internal(ii) := OFF;
+                c_leds_up(ii) := OFF;
+                c_leds_down(ii) := OFF;
+
+                c_pressed_internal(ii) := FALSE;
+                c_pressed_up(ii) := FALSE;
+                c_pressed_down(ii) := FALSE;
+
+                c_blink_time_internal(ii) := 0;
+                c_blink_time_up(ii) := 0;
+                c_blink_time_down(ii) := 0;
+
+                ii := ii + 1
+            INVARIANT
+                ii : 0..5
+            VARIANT
+                5-ii
+            END
+        END
+    END;
+
+    reach_floor(num, bdir) =
+    BEGIN
+        VAR floor_index IN
+            floor_index := num - 1;
+            c_requests(floor_index) := FALSE;
+
+            IF bdir = kUp THEN
+                c_leds_internal(floor_index) := OFF;
+                IF num < kNLevels THEN
+                    c_up_requests(floor_index) := FALSE;
+                    c_leds_up(floor_index) := OFF
+                END
+
+            ELSIF bdir = kDown THEN
+                c_leds_internal(floor_index) := OFF;
+                IF num > 1 THEN
+                    c_down_requests(floor_index) := FALSE;
+                    c_leds_down(floor_index) := OFF
+                END
+
+            ELSE
+                c_leds_internal(floor_index) := OFF;
+                IF num < kNLevels THEN
+                    c_up_requests(floor_index) := FALSE;
+                    c_leds_up(floor_index) := OFF
+                END;
+
+                IF num > 1 THEN
+                    c_down_requests(floor_index) := FALSE;
+                    c_leds_down(floor_index) := OFF
+                END
+            END
+        END
+    END
+
+END
