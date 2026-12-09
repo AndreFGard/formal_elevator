@@ -1,0 +1,421 @@
+IMPLEMENTATION
+    objectives_i
+
+REFINES
+    objectives
+
+SEES
+    equipments, buttons
+
+DEFINITIONS
+    CABIN_OR_UP_FLOORS == { fl | fl : 1..kNLevels & (fl : requests or (fl < kNLevels & fl : up_requests)) };
+    CABIN_OR_DOWN_FLOORS == { fl | fl : 1..kNLevels & (fl : requests or (fl > 1 & fl : down_requests)) };
+    REQUESTED_FLOORS == (CABIN_OR_UP_FLOORS \/ CABIN_OR_DOWN_FLOORS);
+
+    C_OBJECTIVES_UP(from_lvl) ==
+        ((CABIN_OR_UP_FLOORS /\ from_lvl..kNLevels) \/
+         { ob | ob : CABIN_OR_DOWN_FLOORS & ob > from_lvl & ob = max(REQUESTED_FLOORS \/ {0}) });
+    C_OBJECTIVES_DOWN(from_lvl) ==
+        ((CABIN_OR_DOWN_FLOORS /\ 1..from_lvl) \/
+         { ob | ob : CABIN_OR_UP_FLOORS & ob < from_lvl & ob = min(REQUESTED_FLOORS \/ {kNLevels + 1}) })
+
+LOCAL_OPERATIONS
+    res <-- cabin_or_up_request_at(requested_level) =
+    PRE
+        requested_level : 1..kNLevels
+    THEN
+        res := bool(requested_level : CABIN_OR_UP_FLOORS)
+    END;
+
+    res <-- cabin_or_down_request_at(requested_level) =
+    PRE
+        requested_level : 1..kNLevels
+    THEN
+        res := bool(requested_level : CABIN_OR_DOWN_FLOORS)
+    END;
+
+    highest <-- highest_request =
+    BEGIN
+        highest :( highest : 0..kNLevels & highest = max(REQUESTED_FLOORS \/ {0}) )
+    END;
+
+    lowest <-- lowest_request =
+    BEGIN
+        lowest :( lowest : 1..(kNLevels + 1) & lowest = min(REQUESTED_FLOORS \/ {kNLevels + 1}) )
+    END;
+
+    res <-- has_up_objective_from(lvl, first_level) =
+    PRE
+        lvl : 1..kNLevels &
+        first_level : lvl..(lvl + 1)
+    THEN
+        res := bool(
+            (CABIN_OR_UP_FLOORS /\ first_level..kNLevels) /= {} or
+            (max(REQUESTED_FLOORS \/ {0}) > lvl & max(REQUESTED_FLOORS \/ {0}) : CABIN_OR_DOWN_FLOORS)
+        )
+    END;
+
+    res <-- has_down_objective_to(lvl, last_level) =
+    PRE
+        lvl : 1..kNLevels &
+        last_level : (lvl - 1)..lvl
+    THEN
+        res := bool(
+            (CABIN_OR_DOWN_FLOORS /\ 1..last_level) /= {} or
+            (min(REQUESTED_FLOORS \/ {kNLevels + 1}) < lvl & min(REQUESTED_FLOORS \/ {kNLevels + 1}) : CABIN_OR_UP_FLOORS)
+        )
+    END;
+
+    // First floor the cabin would serve going up from lvl (kNLevels + 1 if none).
+    first_up <-- first_up_objective(lvl) =
+    PRE
+        lvl : 1..kNLevels
+    THEN
+        first_up := min(C_OBJECTIVES_UP(lvl) \/ {kNLevels + 1})
+    END;
+
+    // Last floor the cabin would serve going down from lvl (0 if none).
+    last_down <-- last_down_objective(lvl) =
+    PRE
+        lvl : 1..kNLevels
+    THEN
+        last_down := max(C_OBJECTIVES_DOWN(lvl) \/ {0})
+    END
+
+OPERATIONS
+    res <-- cabin_or_up_request_at(requested_level) =
+    BEGIN
+        VAR cabin_value, up_value IN
+            res := FALSE;
+            up_value := FALSE;
+            cabin_value <-- GetRequest(requested_level);
+            IF cabin_value = TRUE THEN
+                res := TRUE
+            END;
+            IF requested_level < kNLevels THEN
+                up_value <-- GetUpRequest(requested_level);
+                IF up_value = TRUE THEN
+                    res := TRUE
+                END
+            END
+        END
+    END;
+
+    res <-- cabin_or_down_request_at(requested_level) =
+    BEGIN
+        VAR cabin_value, down_value IN
+            res := FALSE;
+            down_value := FALSE;
+            cabin_value <-- GetRequest(requested_level);
+            IF cabin_value = TRUE THEN
+                res := TRUE
+            END;
+            IF requested_level > 1 THEN
+                down_value <-- GetDownRequest(requested_level);
+                IF down_value = TRUE THEN
+                    res := TRUE
+                END
+            END
+        END
+    END;
+
+    // Highest floor with any request of any kind, or 0 if there is none.
+    highest <-- highest_request =
+    BEGIN
+        VAR scan_level, up_side, down_side IN
+            up_side := FALSE;
+            down_side := FALSE;
+            highest := 0;
+            scan_level := 1;
+            WHILE scan_level <= kNLevels DO
+                up_side <-- cabin_or_up_request_at(scan_level);
+                down_side <-- cabin_or_down_request_at(scan_level);
+                IF up_side = TRUE or down_side = TRUE THEN
+                    highest := scan_level
+                END;
+                scan_level := scan_level + 1
+            INVARIANT
+                scan_level : 1..(kNLevels + 1) &
+                highest = max((REQUESTED_FLOORS /\ 1..(scan_level - 1)) \/ {0})
+            VARIANT
+                kNLevels + 1 - scan_level
+            END
+        END
+    END;
+
+    // Lowest floor with any request of any kind, or kNLevels + 1 if there is none.
+    lowest <-- lowest_request =
+    BEGIN
+        VAR scan_level, up_side, down_side, any_found IN
+            up_side := FALSE;
+            down_side := FALSE;
+            any_found := FALSE;
+            lowest := kNLevels + 1;
+            scan_level := 1;
+            WHILE scan_level <= kNLevels DO
+                up_side <-- cabin_or_up_request_at(scan_level);
+                down_side <-- cabin_or_down_request_at(scan_level);
+                IF any_found = FALSE & (up_side = TRUE or down_side = TRUE) THEN
+                    lowest := scan_level;
+                    any_found := TRUE
+                END;
+                scan_level := scan_level + 1
+            INVARIANT
+                scan_level : 1..(kNLevels + 1) &
+                lowest = min((REQUESTED_FLOORS /\ 1..(scan_level - 1)) \/ {kNLevels + 1})
+            VARIANT
+                kNLevels + 1 - scan_level
+            END
+        END
+    END;
+
+    res <-- has_up_objective_from(lvl, first_level) =
+    BEGIN
+        VAR scan_level, highest, found IN
+            found := FALSE;
+            highest <-- highest_request;
+            res := FALSE;
+            scan_level := first_level;
+            WHILE scan_level <= kNLevels DO
+                found <-- cabin_or_up_request_at(scan_level);
+                IF found = TRUE THEN
+                    res := TRUE
+                END;
+                scan_level := scan_level + 1
+            INVARIANT
+                scan_level : first_level..(kNLevels + 1) &
+                res = bool((CABIN_OR_UP_FLOORS /\ first_level..(scan_level - 1)) /= {})
+            VARIANT
+                kNLevels + 1 - scan_level
+            END;
+            IF highest > lvl THEN
+                found <-- cabin_or_down_request_at(highest);
+                IF found = TRUE THEN
+                    res := TRUE
+                END
+            END
+        END
+    END;
+
+    res <-- has_down_objective_to(lvl, last_level) =
+    BEGIN
+        VAR scan_level, lowest, found IN
+            found := FALSE;
+            lowest <-- lowest_request;
+            res := FALSE;
+            scan_level := 1;
+            WHILE scan_level <= last_level DO
+                found <-- cabin_or_down_request_at(scan_level);
+                IF found = TRUE THEN
+                    res := TRUE
+                END;
+                scan_level := scan_level + 1
+            INVARIANT
+                scan_level : 1..(last_level + 1) &
+                res = bool((CABIN_OR_DOWN_FLOORS /\ 1..(scan_level - 1)) /= {})
+            VARIANT
+                last_level + 1 - scan_level
+            END;
+            IF lowest < lvl THEN
+                found <-- cabin_or_up_request_at(lowest);
+                IF found = TRUE THEN
+                    res := TRUE
+                END
+            END
+        END
+    END;
+    
+    // Ascending scan where the first floor that is an up objective wins.
+    first_up <-- first_up_objective(lvl) =
+    BEGIN
+        VAR scan_level, highest, up_side, down_side, is_objective IN
+            up_side := FALSE;
+            down_side := FALSE;
+            is_objective := FALSE;
+            highest <-- highest_request;
+            first_up := kNLevels + 1;
+            scan_level := 1;
+            WHILE scan_level <= kNLevels DO
+                up_side <-- cabin_or_up_request_at(scan_level);
+                down_side <-- cabin_or_down_request_at(scan_level);
+                is_objective := FALSE;
+                IF scan_level >= lvl & up_side = TRUE THEN
+                    is_objective := TRUE
+                END;
+                // if the down it is the highest request.
+                IF scan_level > lvl & scan_level = highest & down_side = TRUE THEN
+                    is_objective := TRUE
+                END;
+                IF first_up > kNLevels & is_objective = TRUE THEN
+                    first_up := scan_level
+                END;
+                scan_level := scan_level + 1
+            INVARIANT
+                scan_level : 1..(kNLevels + 1) &
+                highest = max(REQUESTED_FLOORS \/ {0}) &
+                first_up = min((C_OBJECTIVES_UP(lvl) /\ 1..(scan_level - 1)) \/ {kNLevels + 1})
+            VARIANT
+                kNLevels + 1 - scan_level
+            END
+        END
+    END;
+
+
+    last_down <-- last_down_objective(lvl) =
+    BEGIN
+        VAR scan_level, lowest, up_side, down_side IN
+            up_side := FALSE;
+            down_side := FALSE;
+            lowest <-- lowest_request;
+            last_down := 0;
+            scan_level := 1;
+            WHILE scan_level <= kNLevels DO
+                up_side <-- cabin_or_up_request_at(scan_level);
+                down_side <-- cabin_or_down_request_at(scan_level);
+                IF scan_level <= lvl & down_side = TRUE THEN
+                    last_down := scan_level
+                END;
+                // if it is the lowest request.
+                IF scan_level < lvl & scan_level = lowest & up_side = TRUE THEN
+                    last_down := scan_level
+                END;
+                scan_level := scan_level + 1
+            INVARIANT
+                scan_level : 1..(kNLevels + 1) &
+                lowest = min(REQUESTED_FLOORS \/ {kNLevels + 1}) &
+                last_down = max((C_OBJECTIVES_DOWN(lvl) /\ 1..(scan_level - 1)) \/ {0})
+            VARIANT
+                kNLevels + 1 - scan_level
+            END
+        END
+    END;
+
+    res <-- has_objective_up =
+    BEGIN
+        VAR lvl IN
+            lvl <-- GetLevel;
+            res <-- has_up_objective_from(lvl, lvl)
+        END
+    END;
+
+    res <-- has_objective_down =
+    BEGIN
+        VAR lvl IN
+            lvl <-- GetLevel;
+            res <-- has_down_objective_to(lvl, lvl)
+        END
+    END;
+
+    res <-- at_objective_up =
+    BEGIN
+        VAR lvl, rv IN
+            lvl <-- GetLevel;
+            res := FALSE;
+            rv <-- GetRequest(lvl);
+            IF rv = TRUE THEN
+                res := TRUE
+            END;
+            IF lvl < kNLevels THEN
+                rv <-- GetUpRequest(lvl);
+                IF rv = TRUE THEN
+                    res := TRUE
+                END
+            END
+        END
+    END;
+
+    res <-- at_objective_down =
+    BEGIN
+        VAR lvl, rv IN
+            lvl <-- GetLevel;
+            res := FALSE;
+            rv <-- GetRequest(lvl);
+            IF rv = TRUE THEN
+                res := TRUE
+            END;
+            IF lvl > 1 THEN
+                rv <-- GetDownRequest(lvl);
+                IF rv = TRUE THEN
+                    res := TRUE
+                END
+            END
+        END
+    END;
+
+
+    res <-- has_objective_above_up =
+    BEGIN
+        VAR lvl IN
+            lvl <-- GetLevel;
+            res <-- has_up_objective_from(lvl, lvl + 1)
+        END
+    END;
+
+    res <-- has_objective_below_down =
+    BEGIN
+        VAR lvl IN
+            lvl <-- GetLevel;
+            res <-- has_down_objective_to(lvl, lvl - 1)
+        END
+    END;
+
+    // At the top of the remaining work with only a down call here: turn around.
+    res <-- must_turn_down =
+    BEGIN
+        VAR lvl, above, down_here IN
+            lvl <-- GetLevel;
+            res := FALSE;
+            down_here := FALSE;
+            above <-- has_up_objective_from(lvl, lvl + 1);
+            IF lvl > 1 & above = FALSE THEN
+                down_here <-- GetDownRequest(lvl);
+                IF down_here = TRUE THEN
+                    res := TRUE
+                END
+            END
+        END
+    END;
+
+
+    // Go in the direction of the closer objective.
+    // kStopped if there is not work in both directions.
+    res <-- preferred_direction =
+    BEGIN
+        VAR lvl, first_up, last_down, dist_up, dist_down IN
+            dist_up := 0;
+            dist_down := 0;
+            lvl <-- GetLevel;
+            first_up <-- first_up_objective(lvl);
+            last_down <-- last_down_objective(lvl);
+            IF first_up <= kNLevels & last_down > 0 THEN
+                dist_up := first_up - lvl;
+                dist_down := lvl - last_down;
+                IF dist_up < dist_down THEN
+                    res := kUp
+                ELSE
+                    res := kDown
+                END
+            ELSE
+                res := kStopped
+            END
+        END
+    END;
+
+    // At the bottom of the remaining work with only an up call here: turn around.
+    res <-- must_turn_up =
+    BEGIN
+        VAR lvl, below, up_here IN
+            lvl <-- GetLevel;
+            res := FALSE;
+            up_here := FALSE;
+            below <-- has_down_objective_to(lvl, lvl - 1);
+            IF lvl < kNLevels & below = FALSE THEN
+                up_here <-- GetUpRequest(lvl);
+                IF up_here = TRUE THEN
+                    res := TRUE
+                END
+            END
+        END
+    END
+
+END

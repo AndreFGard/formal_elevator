@@ -2,7 +2,7 @@
 IMPLEMENTATION controller_i
 REFINES controller
 IMPORTS
-    equipments, buttons
+    equipments, buttons, objectives
 PROMOTES
     Move, Stop, OpenDoor, CloseDoor, TickDoor,
     AddPassenger, RemovePassenger, BlockDoor, UnblockDoor,
@@ -13,6 +13,7 @@ PROMOTES
     tick_buttons, press_level, press_up, press_down,
     release_level, release_up, release_down,
     clear_all, reach_floor,
+    GetRequest, GetUpRequest, GetDownRequest,
     has_objective_up, has_objective_down,
     at_objective_up, at_objective_down,
     has_objective_above_up, has_objective_below_down,

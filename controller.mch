@@ -1,6 +1,6 @@
 MACHINE
     controller
-EXTENDS equipments, buttons
+EXTENDS equipments, buttons, objectives
 /*
 PROMOTES
       press_level, press_up, press_down,
@@ -46,7 +46,6 @@ GET_OBJECTIVES_DOWN == (
 
 HAS_OBJECTIVE_UP == (GET_OBJECTIVES_UP /= {});
 HAS_OBJECTIVE_DOWN == (GET_OBJECTIVES_DOWN /= {});
-
 HAS_OBJECTIVE_AT_LEVEL_UP == (level : GET_OBJECTIVES_UP);
 HAS_OBJECTIVE_AT_LEVEL_DOWN == (level : GET_OBJECTIVES_DOWN);
 
