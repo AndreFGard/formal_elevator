@@ -2,6 +2,39 @@ MACHINE
     buttons
 SEES
     equipments
+DEFINITIONS
+    next_press_time == (
+        press_time <+
+        { btn, new_time | btn : pressed_buttons & new_time : NATURAL & new_time = press_time(btn) + 1 }
+    );
+
+    /* requests whose button reached 3 seconds */
+    expired_internal == (
+        { lvl | lvl : requests & (INTERNAL |-> lvl) : pressed_buttons & press_time(INTERNAL |-> lvl) + 1 = 3 }
+    );
+    expired_up == (
+        { lvl | lvl : up_requests & (UP |-> lvl) : pressed_buttons & press_time(UP |-> lvl) + 1 = 3 }
+    );
+    expired_down == (
+        { lvl | lvl : down_requests & (DOWN |-> lvl) : pressed_buttons & press_time(DOWN |-> lvl) + 1 = 3 }
+    );
+
+    next_blink_time == (
+        blink_time <+
+        { btn, new_time | btn : valid_buttons & leds(btn) = BLINK & new_time : NATURAL & new_time = blink_time(btn) + 1 }
+    );
+
+    finished_blinking == (
+        { btn | btn : valid_buttons & leds(btn) = BLINK & blink_time(btn) + 1 >= 2 }
+    );
+
+    /* every pending request as a (button type, level) pair */
+    pending_requests == (
+        ({INTERNAL} * requests) \/
+        ({UP} * up_requests) \/
+        ({DOWN} * down_requests)
+    )
+
 SETS
     ButtonType = {INTERNAL, UP, DOWN}
 ABSTRACT_CONSTANTS
@@ -56,56 +89,37 @@ OPERATIONS
         res := bool(num : down_requests)
     END;
 
-    tick_buttons = 
-    LET 
-        next_press_time,
-        int_3,
-        up_3,
-        down_3,
-        next_blink_time,
-        finished_blinking,
-        all_reqs
-    BE
-        next_press_time = press_time <+ { bb, tt | bb : pressed_buttons & tt : NATURAL & tt = press_time(bb) + 1 } &
-    
-        int_3 = { nn | nn : requests & (INTERNAL |-> nn) : pressed_buttons & press_time(INTERNAL |-> nn) + 1 = 3 } &
-        up_3 = { nn | nn : up_requests & (UP |-> nn) : pressed_buttons & press_time(UP |-> nn) + 1 = 3 } &
-        down_3 = { nn | nn : down_requests & (DOWN |-> nn) : pressed_buttons & press_time(DOWN |-> nn) + 1 = 3 } &
-
-        next_blink_time = blink_time <+ { bb, tt | bb : valid_buttons & leds(bb) = BLINK & tt : NATURAL & tt = blink_time(bb) + 1 } &
-        finished_blinking = { bb | bb : valid_buttons & leds(bb) = BLINK & blink_time(bb) + 1 >= 2 } &
-        
-        all_reqs = ({INTERNAL} * requests) \/ ({UP} * up_requests) \/ ({DOWN} * down_requests)
-    IN
+    tick_buttons =
+    BEGIN
         press_time := next_press_time <+ 
-                      (({INTERNAL} * int_3) * {0}) <+ 
-                      (({UP} * up_3) * {0}) <+ 
-                      (({DOWN} * down_3) * {0}) ||
-        up_requests := up_requests - up_3 ||
-        down_requests := down_requests - down_3 ||
+                      (({INTERNAL} * expired_internal) * {0}) <+ 
+                      (({UP} * expired_up) * {0}) <+ 
+                      (({DOWN} * expired_down) * {0}) ||
+        up_requests := up_requests - expired_up ||
+        down_requests := down_requests - expired_down ||
     
-        IF int_3 /= {} THEN
-            IF requests - int_3 /= {} THEN
-                requests := requests - int_3 ||
-                leds := leds <+ ((finished_blinking /\ all_reqs) * {ON}) <+ ((finished_blinking - all_reqs) * {OFF}) <+
-                        (({UP} * up_3) * {OFF}) <+ 
-                        (({DOWN} * down_3) * {OFF}) <+ 
-                        (({INTERNAL} * int_3) * {OFF}) ||
+        IF expired_internal /= {} THEN
+            IF requests - expired_internal /= {} THEN
+                requests := requests - expired_internal ||
+                leds := leds <+ ((finished_blinking /\ pending_requests) * {ON}) <+ ((finished_blinking - pending_requests) * {OFF}) <+
+                        (({UP} * expired_up) * {OFF}) <+ 
+                        (({DOWN} * expired_down) * {OFF}) <+ 
+                        (({INTERNAL} * expired_internal) * {OFF}) ||
                 blink_time := next_blink_time <+ (finished_blinking * {0})
             ELSE
 
                 ANY chosen WHERE
-                    chosen : int_3
+                    chosen : expired_internal
                 THEN
             
-                    requests := requests - (int_3 - {chosen}) ||
+                    requests := requests - (expired_internal - {chosen}) ||
             
                     leds := leds <+ 
-                            ((finished_blinking /\ all_reqs) * {ON}) <+
-                            ((finished_blinking - all_reqs) * {OFF}) <+
-                            (({UP} * up_3) * {OFF}) <+
-                            (({DOWN} * down_3) * {OFF}) <+
-                            (({INTERNAL} * (int_3 - {chosen})) * {OFF}) <+
+                            ((finished_blinking /\ pending_requests) * {ON}) <+
+                            ((finished_blinking - pending_requests) * {OFF}) <+
+                            (({UP} * expired_up) * {OFF}) <+
+                            (({DOWN} * expired_down) * {OFF}) <+
+                            (({INTERNAL} * (expired_internal - {chosen})) * {OFF}) <+
                             (({INTERNAL} * {chosen}) * {BLINK}) ||
             
                     blink_time := next_blink_time <+
@@ -116,13 +130,13 @@ OPERATIONS
             
             END
         ELSE
-            leds := leds <+ ((finished_blinking /\ all_reqs) * {ON}) <+ ((finished_blinking - all_reqs) * {OFF}) <+
-                    (({UP} * up_3) * {OFF}) <+ 
-                    (({DOWN} * down_3) * {OFF}) ||
+            leds := leds <+ ((finished_blinking /\ pending_requests) * {ON}) <+ ((finished_blinking - pending_requests) * {OFF}) <+
+                    (({UP} * expired_up) * {OFF}) <+ 
+                    (({DOWN} * expired_down) * {OFF}) ||
             blink_time := next_blink_time <+ (finished_blinking * {0})
         END
     END;
-    
+
     press_level(num) = 
     PRE
         num : 1..kNLevels &
