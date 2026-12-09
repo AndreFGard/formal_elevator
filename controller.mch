@@ -8,7 +8,7 @@ PROMOTES
       release_level, release_up, release_down, tick_buttons
 */
 SETS
-    MainState = {kNoObjective, kMaintenance, kWorking,kClosing,kOpening,kWaitingBoarding}
+    MainState = {kNoObjective, kMaintenance, kWorking,kClosing,kOpening}
 VARIABLES
     broader_direction,    
     state
@@ -236,6 +236,8 @@ THEN
            broader_direction := kStopped
       END
   END
-END
-    
+END;
+
+res <-- GetState = BEGIN res := state END;
+res <-- GetBroaderDirection = BEGIN res := broader_direction END
 END

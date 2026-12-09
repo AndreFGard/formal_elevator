@@ -7,9 +7,9 @@ PROMOTES
     Move, Stop, OpenDoor, CloseDoor, TickDoor,
     AddPassenger, RemovePassenger, BlockDoor, UnblockDoor,
     EnableMaintenance, DisableMaintenance, ToggleMaintenanceKey,
-    get_level, get_direction, get_door, get_door_open_time, get_door_blocked,
-    get_weight, get_n_passengers, get_is_maintenance, get_maintenance, get_maintenance_requested,
-    can_close,
+    GetLevel, GetDirection, GetDoor, GetDoorOpenTime, GetDoorBlocked,
+    GetWeight, GetNPassengers, GetIsMaintenance, get_maintenance, GetMaintenanceRequested,
+    CanClose,
     tick_buttons, press_level, press_up, press_down,
     release_level, release_up, release_down,
     clear_all, reach_floor,
@@ -38,7 +38,7 @@ button_open =
 button_close =
     BEGIN
         VAR can_close_r IN
-            can_close_r <-- can_close;
+            can_close_r <-- CanClose;
             IF can_close_r = TRUE THEN
                 CloseDoor;
                 state := kNoObjective
@@ -50,9 +50,9 @@ button_close =
 Opening =
     BEGIN
         VAR level_r, broader_direction_r, maintenance_requested_r, must_down, must_up IN
-            level_r  <-- get_level;
+            level_r  <-- GetLevel;
             broader_direction_r   := broader_direction;
-            maintenance_requested_r <-- get_maintenance_requested;
+            maintenance_requested_r <-- GetMaintenanceRequested;
             must_down  <-- must_turn_down;
             must_up  <-- must_turn_up;
             OpenDoor;
@@ -77,8 +77,8 @@ Opening =
 Maintenance =
     BEGIN
         VAR mnt, maintenance_requested_r IN
-            mnt  <-- get_is_maintenance;
-            maintenance_requested_r <-- get_maintenance_requested;
+            mnt  <-- GetIsMaintenance;
+            maintenance_requested_r <-- GetMaintenanceRequested;
             IF mnt = FALSE THEN
                 EnableMaintenance;
                 clear_all
@@ -93,8 +93,8 @@ Maintenance =
 Closing =
     BEGIN
         VAR maintenance_requested_r, can_close_r IN
-            maintenance_requested_r <-- get_maintenance_requested;
-            can_close_r   <-- can_close;
+            maintenance_requested_r <-- GetMaintenanceRequested;
+            can_close_r   <-- CanClose;
             IF maintenance_requested_r = TRUE THEN
                 EnableMaintenance;
                 clear_all;
@@ -113,9 +113,9 @@ Closing =
 Working =
     BEGIN
         VAR level_r, broader_direction_r, maintenance_requested_r, at_objective_up_r, at_objective_down_r, has_above_up, has_below_down IN
-            level_r  <-- get_level;
+            level_r  <-- GetLevel;
             broader_direction_r   := broader_direction;
-            maintenance_requested_r <-- get_maintenance_requested;
+            maintenance_requested_r <-- GetMaintenanceRequested;
             at_objective_up_r  <-- at_objective_up;
             at_objective_down_r  <-- at_objective_down;
             has_above_up   <-- has_objective_above_up;
@@ -147,9 +147,9 @@ NoObjective =
         VAR has_up, has_down, door_r, maintenance_requested_r, can_close_r, preferred_direction_r IN
             has_up  <-- has_objective_up;
             has_down  <-- has_objective_down;
-            door_r  <-- get_door;
-            maintenance_requested_r <-- get_maintenance_requested;
-            can_close_r   <-- can_close;
+            door_r  <-- GetDoor;
+            maintenance_requested_r <-- GetMaintenanceRequested;
+            can_close_r   <-- CanClose;
             preferred_direction_r := kStopped;
 
             // elevator stopped and wants maintenance
@@ -191,6 +191,10 @@ NoObjective =
                 END
             END
         END
-    END
+    END;
+
+res <-- GetState = BEGIN res := state END;
+
+res <-- GetBroaderDirection = BEGIN res := broader_direction END
 
 END

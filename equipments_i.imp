@@ -179,25 +179,25 @@ OPERATIONS
 
 
     // QUERIES
-    res <-- get_level = BEGIN res := level END;
+    res <-- GetLevel = BEGIN res := level END;
 
-    res <-- get_direction = BEGIN res := direction END;
+    res <-- GetDirection = BEGIN res := direction END;
 
-    res <-- get_door = BEGIN res := door END;
+    res <-- GetDoor = BEGIN res := door END;
 
-    res <-- get_door_open_time = BEGIN res := door_open_time END;
+    res <-- GetDoorOpenTime = BEGIN res := door_open_time END;
 
-    res <-- get_door_blocked = BEGIN res := door_blocked END;
+    res <-- GetDoorBlocked = BEGIN res := door_blocked END;
 
-    res <-- get_weight = BEGIN res := weight END;
+    res <-- GetWeight = BEGIN res := weight END;
 
-    res <-- get_n_passengers = BEGIN res := n_passengers END;
+    res <-- GetNPassengers = BEGIN res := n_passengers END;
 
-    res <-- get_is_maintenance = BEGIN res := is_maintenance END;
+    res <-- GetIsMaintenance = BEGIN res := is_maintenance END;
 
-    res <-- get_maintenance_requested = BEGIN res := maintenance_requested END;
+    res <-- GetMaintenanceRequested = BEGIN res := maintenance_requested END;
 
-    res <-- can_close = BEGIN 
+    res <-- CanClose = BEGIN 
         res := bool(direction = kStopped & door = kOpen & door_blocked = FALSE &
             is_maintenance = FALSE & weight <= kMaxWeight & n_passengers <= kMaxPassengers)
     END

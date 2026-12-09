@@ -5,7 +5,7 @@ INCLUDES
 PROMOTES
     press_level, press_up,         press_down,ToggleMaintenanceKey,BlockDoor,AddPassenger,RemovePassenger,
     release_level, release_up, release_down,
-    button_open, button_close, UnblockDoor
+    button_open, button_close, UnblockDoor, GetState
 SETS
     CyclePhase = {MAIN, VISORS, BUTTONS}
 VARIABLES
@@ -27,7 +27,11 @@ INVARIANT
     (state = kWorking & door = kClosed & NEEDS_MOVE_UP_MAIN   => CAN_MOVE_CONT_MAIN(kUp)) &
     (state = kWorking & door = kClosed & NEEDS_MOVE_DOWN_MAIN => CAN_MOVE_CONT_MAIN(kDown)) &
 
-    state /= kWaitingBoarding
+
+    // links visor to equipments.
+    visor_level : 1..kNLevels &
+    visor_dir : -1..1 &
+    (phase = BUTTONS => visor_level = level)
 INITIALISATION
     exception := FALSE ||
     phase := MAIN
@@ -44,7 +48,6 @@ CAN_MOVE_CONT_MAIN(new_dir) == (
     (new_dir = kDown => level /= 1)
 );
 
-// Mirrors of controller's definitions (DEFINITIONS are not exported by INCLUDES).
 ALL_MAIN == (requests \/ up_requests \/ down_requests);
 
 GET_UP_MAIN == (
@@ -88,7 +91,12 @@ OPERATIONS
     PRE
         phase = VISORS
     THEN
-        tick_visors ||
+        tick_visors(level,
+                    bool(broader_direction = kUp),
+                    bool(broader_direction = kDown),
+                    is_maintenance,
+                    bool(door_open_time >= kMaxDoorOpenTime),
+                    bool(weight > kMaxWeight or n_passengers > kMaxPassengers)) ||
         phase := BUTTONS
     END;
     

@@ -409,7 +409,7 @@ OPERATIONS
     res <-- has_objective_up =
     BEGIN
         VAR lvl IN
-            lvl <-- get_level;
+            lvl <-- GetLevel;
             res <-- has_up_objective_from(lvl, lvl)
         END
     END;
@@ -417,7 +417,7 @@ OPERATIONS
     res <-- has_objective_down =
     BEGIN
         VAR lvl IN
-            lvl <-- get_level;
+            lvl <-- GetLevel;
             res <-- has_down_objective_to(lvl, lvl)
         END
     END;
@@ -425,7 +425,7 @@ OPERATIONS
     res <-- at_objective_up =
     BEGIN
         VAR lvl, floor_index, rv IN
-            lvl <-- get_level;
+            lvl <-- GetLevel;
             floor_index := lvl - 1;
             res := FALSE;
             rv := c_requests(floor_index);
@@ -444,7 +444,7 @@ OPERATIONS
     res <-- at_objective_down =
     BEGIN
         VAR lvl, floor_index, rv IN
-            lvl <-- get_level;
+            lvl <-- GetLevel;
             floor_index := lvl - 1;
             res := FALSE;
             rv := c_requests(floor_index);
@@ -463,7 +463,7 @@ OPERATIONS
     res <-- has_objective_above_up =
     BEGIN
         VAR lvl IN
-            lvl <-- get_level;
+            lvl <-- GetLevel;
             res <-- has_up_objective_from(lvl, lvl + 1)
         END
     END;
@@ -471,7 +471,7 @@ OPERATIONS
     res <-- has_objective_below_down =
     BEGIN
         VAR lvl IN
-            lvl <-- get_level;
+            lvl <-- GetLevel;
             res <-- has_down_objective_to(lvl, lvl - 1)
         END
     END;
@@ -480,7 +480,7 @@ OPERATIONS
     res <-- must_turn_down =
     BEGIN
         VAR lvl, above, down_here IN
-            lvl <-- get_level;
+            lvl <-- GetLevel;
             res := FALSE;
             down_here := FALSE;
             above <-- has_up_objective_from(lvl, lvl + 1);
@@ -500,7 +500,7 @@ OPERATIONS
         VAR lvl, first_up, last_down, dist_up, dist_down IN
             dist_up := 0;
             dist_down := 0;
-            lvl <-- get_level;
+            lvl <-- GetLevel;
             first_up <-- first_up_objective(lvl);
             last_down <-- last_down_objective(lvl);
             IF first_up <= kNLevels & last_down > 0 THEN
@@ -521,7 +521,7 @@ OPERATIONS
     res <-- must_turn_up =
     BEGIN
         VAR lvl, below, up_here IN
-            lvl <-- get_level;
+            lvl <-- GetLevel;
             res := FALSE;
             up_here := FALSE;
             below <-- has_down_objective_to(lvl, lvl - 1);

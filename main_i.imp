@@ -1,0 +1,103 @@
+/* main_i
+ * Author: guaxim
+ * Creation date: 09/12/2026
+ */
+
+IMPLEMENTATION main_i
+REFINES main
+
+CONCRETE_VARIABLES
+    exception,
+    phase
+IMPORTS
+    controller, visors
+PROMOTES
+    press_level, press_up,         press_down,ToggleMaintenanceKey,BlockDoor,AddPassenger,RemovePassenger,
+    release_level, release_up, release_down,
+    button_open, button_close, UnblockDoor,GetState
+INITIALISATION
+    exception := FALSE ;
+    phase := MAIN
+
+DEFINITIONS
+CAN_MOVE_CONT_MAIN(new_dir) == (
+    new_dir: Direction & 
+    weight <= kMaxWeight &
+    n_passengers <= kMaxPassengers &
+    (new_dir = direction or direction = kStopped) &
+    door = kClosed &
+    is_maintenance = FALSE &
+    (new_dir = kUp or new_dir = kDown) &
+    (new_dir = kUp => level /= kNLevels) &
+    (new_dir = kDown => level /= 1)
+);
+
+ALL_MAIN == (requests \/ up_requests \/ down_requests);
+
+GET_UP_MAIN == (
+    {lvr | lvr : requests  & lvr >= level}  \/ {lvu | lvu : up_requests  & lvu >= level}
+     \/ {lvd | lvd : down_requests & lvd > level & !gg .(gg : ALL_MAIN => gg <= lvd)}
+);
+
+GET_DOWN_MAIN == (
+    {lvr | lvr : requests  & lvr <= level}  \/ {lvd | lvd : down_requests  & lvd <= level}
+    \/ {lvu | lvu : up_requests & lvu < level & !gg .(gg : ALL_MAIN => gg >= lvu)}
+);
+
+HAS_UP_ABOVE_MAIN == ({lva | lva : GET_UP_MAIN & lva > level} /= {});
+HAS_DOWN_BELOW_MAIN == ({lvb | lvb : GET_DOWN_MAIN & lvb < level} /= {});
+
+NEEDS_MOVE_UP_MAIN == (broader_direction = kUp & level < kNLevels & HAS_UP_ABOVE_MAIN);
+NEEDS_MOVE_DOWN_MAIN == (broader_direction = kDown & level > 1 & HAS_DOWN_BELOW_MAIN)
+
+
+OPERATIONS
+    TickMain =
+    BEGIN
+        VAR state_m IN
+            state_m <-- GetState;
+            IF state_m = kNoObjective THEN
+                NoObjective
+            ELSIF state_m = kWorking THEN
+                Working
+            ELSIF state_m = kOpening THEN
+                Opening
+            ELSIF state_m = kClosing THEN
+                Closing
+            ELSIF state_m = kMaintenance THEN
+                Maintenance
+            ELSE
+                exception := TRUE
+            END ;
+            phase := VISORS
+        END
+    END;
+
+    
+    TickVisors =
+    BEGIN
+        VAR level_m, broader_direction_m, is_maintenance_m, door_time, weight_m, n_passengers_m IN
+            level_m <-- GetLevel;
+            broader_direction_m <-- GetBroaderDirection;
+            is_maintenance_m <-- GetIsMaintenance;
+            door_time <-- GetDoorOpenTime;
+            weight_m <-- GetWeight;
+            n_passengers_m <-- GetNPassengers;
+            tick_visors(level_m,
+                        bool(broader_direction_m = kUp),
+                        bool(broader_direction_m = kDown),
+                        is_maintenance_m,
+                        bool(door_time >= kMaxDoorOpenTime),
+                        bool(weight_m > kMaxWeight or n_passengers_m > kMaxPassengers));
+            phase := BUTTONS
+        END
+    END;
+
+    
+    TickButtons =
+    BEGIN
+        tick_buttons;
+        phase := MAIN
+    END
+
+ END
