@@ -1,0 +1,195 @@
+
+IMPLEMENTATION controller_i
+REFINES controller
+IMPORTS
+    equipments, buttons
+PROMOTES
+    Move, Stop, OpenDoor, CloseDoor, TickDoor,
+    AddPassenger, RemovePassenger, BlockDoor, UnblockDoor,
+    EnableMaintenance, DisableMaintenance, ToggleMaintenanceKey,
+    get_level, get_direction, get_door, get_door_open_time, get_door_blocked,
+    get_weight, get_n_passengers, get_is_maintenance, get_maintenance, get_maintenance_requested,
+    can_close,
+    tick_buttons, press_level, press_up, press_down,
+    release_level, release_up, release_down,
+    clear_all, reach_floor,
+    has_objective_up, has_objective_down,
+    at_objective_up, at_objective_down,
+    has_objective_above_up, has_objective_below_down,
+    must_turn_down, must_turn_up,
+    preferred_direction
+
+CONCRETE_VARIABLES
+    broader_direction,
+    state
+
+INITIALISATION
+    broader_direction := kStopped;
+    state := kNoObjective
+
+OPERATIONS
+button_open =
+    BEGIN
+        OpenDoor;
+        state := kClosing
+    END;
+
+
+button_close =
+    BEGIN
+        VAR can_close_r IN
+            can_close_r <-- can_close;
+            IF can_close_r = TRUE THEN
+                CloseDoor;
+                state := kNoObjective
+            END
+        END
+    END;
+
+
+Opening =
+    BEGIN
+        VAR level_r, broader_direction_r, maintenance_requested_r, must_down, must_up IN
+            level_r  <-- get_level;
+            broader_direction_r   := broader_direction;
+            maintenance_requested_r <-- get_maintenance_requested;
+            must_down  <-- must_turn_down;
+            must_up  <-- must_turn_up;
+            OpenDoor;
+            IF broader_direction_r = kUp & must_down = TRUE THEN
+                reach_floor(level_r, kDown);
+                broader_direction := kDown
+            ELSIF broader_direction_r = kDown & must_up = TRUE THEN
+                reach_floor(level_r, kUp);
+                broader_direction := kUp
+            ELSE
+                reach_floor(level_r, broader_direction_r)
+            END;
+            IF maintenance_requested_r = TRUE THEN
+                state := kMaintenance
+            ELSE
+                state := kClosing
+            END
+        END
+    END;
+
+
+Maintenance =
+    BEGIN
+        VAR mnt, maintenance_requested_r IN
+            mnt  <-- get_is_maintenance;
+            maintenance_requested_r <-- get_maintenance_requested;
+            IF mnt = FALSE THEN
+                EnableMaintenance;
+                clear_all
+            ELSIF maintenance_requested_r = FALSE THEN
+                state := kClosing;
+                DisableMaintenance
+            END
+        END
+    END;
+
+
+Closing =
+    BEGIN
+        VAR maintenance_requested_r, can_close_r IN
+            maintenance_requested_r <-- get_maintenance_requested;
+            can_close_r   <-- can_close;
+            IF maintenance_requested_r = TRUE THEN
+                EnableMaintenance;
+                clear_all;
+                state := kMaintenance
+            ELSIF can_close_r = TRUE THEN
+                CloseDoor;
+                state := kNoObjective
+            ELSE
+                TickDoor
+            END
+        END
+    END;
+
+
+// Stops at the nearest objective in the direction, Stop and move to NoObjective if has nowhere to go.
+Working =
+    BEGIN
+        VAR level_r, broader_direction_r, maintenance_requested_r, at_objective_up_r, at_objective_down_r, has_above_up, has_below_down IN
+            level_r  <-- get_level;
+            broader_direction_r   := broader_direction;
+            maintenance_requested_r <-- get_maintenance_requested;
+            at_objective_up_r  <-- at_objective_up;
+            at_objective_down_r  <-- at_objective_down;
+            has_above_up   <-- has_objective_above_up;
+            has_below_down   <-- has_objective_below_down;
+            IF maintenance_requested_r = TRUE THEN
+                state := kOpening;
+                Stop
+            ELSIF broader_direction_r = kUp & at_objective_up_r = TRUE THEN
+                Stop;
+                state := kOpening
+            ELSIF broader_direction_r = kDown & at_objective_down_r = TRUE THEN
+                Stop;
+                state := kOpening
+            ELSIF broader_direction_r = kUp & level_r < kNLevels & has_above_up = TRUE THEN
+                Move(broader_direction_r)
+            ELSIF broader_direction_r = kDown & level_r > 1 & has_below_down = TRUE THEN
+                Move(broader_direction_r)
+            ELSE
+                Stop;
+                broader_direction := kStopped;
+                state := kNoObjective
+            END
+        END
+    END;
+
+
+NoObjective =
+    BEGIN
+        VAR has_up, has_down, door_r, maintenance_requested_r, can_close_r, preferred_direction_r IN
+            has_up  <-- has_objective_up;
+            has_down  <-- has_objective_down;
+            door_r  <-- get_door;
+            maintenance_requested_r <-- get_maintenance_requested;
+            can_close_r   <-- can_close;
+            preferred_direction_r   <-- preferred_direction;
+
+            // elevator stopped and wants maintenance
+            IF maintenance_requested_r = TRUE & door_r = kClosed THEN
+                state := kOpening
+
+            // is idle and twwo concurrent requests
+            ELSIF has_up = TRUE & has_down = TRUE & broader_direction = kStopped & door_r = kClosed THEN
+                broader_direction := preferred_direction_r;
+                state := kWorking
+
+            // continue up
+            ELSIF has_up = TRUE & broader_direction /= kDown & door_r = kClosed THEN
+                state := kWorking;
+                broader_direction := kUp
+
+            // continue down
+            ELSIF has_down = TRUE & broader_direction /= kUp & door_r = kClosed THEN
+                state := kWorking;
+                broader_direction := kDown
+
+            ELSIF broader_direction /= kDown & has_up = FALSE & has_down = TRUE & door_r = kClosed THEN
+                broader_direction := kDown;
+                state := kWorking
+
+            ELSIF broader_direction /= kUp & has_down = FALSE & has_up = TRUE & door_r = kClosed THEN
+                broader_direction := kUp;
+                state := kWorking
+
+            ELSIF can_close_r = TRUE & (has_up = TRUE or has_down = TRUE) THEN
+                state := kClosing
+
+            // nothing to do.
+            ELSIF door_r = kClosed THEN
+                ASSERT (broader_direction = kUp => has_up = FALSE) &
+                       (broader_direction = kDown => has_down = FALSE) THEN
+                    broader_direction := kStopped
+                END
+            END
+        END
+    END
+
+END

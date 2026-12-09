@@ -14,9 +14,7 @@ VARIABLES
     state
 INVARIANT
     broader_direction : Direction &
-    state: MainState &
-    
-    (up_requests \/ down_requests \/ requests) <: 1..(kNLevels)
+    state: MainState
 INITIALISATION
     broader_direction := kStopped ||
     state := kNoObjective 
@@ -35,15 +33,15 @@ ALL_OBJECTIVES == (requests \/ up_requests \/ down_requests);
 
 //TODO we can idempotently filter for >= level and save a PO.
 GET_OBJECTIVES_UP == (
-    {lv | lv : requests  & lv >= level}  \/ {lv | lv : up_requests  & lv >= level} 
+    {lvr | lvr : requests  & lvr >= level}  \/ {lvu | lvu : up_requests  & lvu >= level} 
     // If theres a down request above all other requests, the elevator will never be above it 
     // to catch it on the way down, so I must go up towards it.
-     \/ {lv | lv : down_requests & lv > level & !gg .(gg : ALL_OBJECTIVES => gg <= lv)}    
+     \/ {lvd | lvd : down_requests & lvd > level & !gg .(gg : ALL_OBJECTIVES => gg <= lvd)}    
 );
 
 GET_OBJECTIVES_DOWN == (
-    {lv | lv : requests  & lv <= level}  \/ {lv | lv : down_requests  & lv <= level} 
-    \/ {lv | lv : up_requests & lv < level & !gg .(gg : ALL_OBJECTIVES => gg >= lv)}
+    {lvr | lvr : requests  & lvr <= level}  \/ {lvd | lvd : down_requests  & lvd <= level} 
+    \/ {lvu | lvu : up_requests & lvu < level & !gg .(gg : ALL_OBJECTIVES => gg >= lvu)}
 );
 
 HAS_OBJECTIVE_UP == (GET_OBJECTIVES_UP /= {});
@@ -53,8 +51,8 @@ HAS_OBJECTIVE_AT_LEVEL_UP == (level : GET_OBJECTIVES_UP);
 HAS_OBJECTIVE_AT_LEVEL_DOWN == (level : GET_OBJECTIVES_DOWN);
 
 // this is trivially idemptotent, but saves a po
-HAS_OBJECTIVE_ABOVE_UP == ({lv | lv : GET_OBJECTIVES_UP & lv > level} /= {});
-HAS_OBJECTIVE_BELOW_DOWN == ({lv | lv : GET_OBJECTIVES_DOWN & lv < level} /= {});
+HAS_OBJECTIVE_ABOVE_UP == ({lva | lva : GET_OBJECTIVES_UP & lva > level} /= {});
+HAS_OBJECTIVE_BELOW_DOWN == ({lvb | lvb : GET_OBJECTIVES_DOWN & lvb < level} /= {});
 
 NEEDS_MOVE_UP == (broader_direction = kUp & level < kNLevels & HAS_OBJECTIVE_ABOVE_UP);
 NEEDS_MOVE_DOWN == (broader_direction = kDown & level > 1 & HAS_OBJECTIVE_BELOW_DOWN);

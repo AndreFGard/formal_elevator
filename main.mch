@@ -48,17 +48,17 @@ CAN_MOVE_CONT_MAIN(new_dir) == (
 ALL_MAIN == (requests \/ up_requests \/ down_requests);
 
 GET_UP_MAIN == (
-    {lv | lv : requests  & lv >= level}  \/ {lv | lv : up_requests  & lv >= level}
-     \/ {lv | lv : down_requests & lv > level & !gg .(gg : ALL_MAIN => gg <= lv)}
+    {lvr | lvr : requests  & lvr >= level}  \/ {lvu | lvu : up_requests  & lvu >= level}
+     \/ {lvd | lvd : down_requests & lvd > level & !gg .(gg : ALL_MAIN => gg <= lvd)}
 );
 
 GET_DOWN_MAIN == (
-    {lv | lv : requests  & lv <= level}  \/ {lv | lv : down_requests  & lv <= level}
-    \/ {lv | lv : up_requests & lv < level & !gg .(gg : ALL_MAIN => gg >= lv)}
+    {lvr | lvr : requests  & lvr <= level}  \/ {lvd | lvd : down_requests  & lvd <= level}
+    \/ {lvu | lvu : up_requests & lvu < level & !gg .(gg : ALL_MAIN => gg >= lvu)}
 );
 
-HAS_UP_ABOVE_MAIN == ({lv | lv : GET_UP_MAIN & lv > level} /= {});
-HAS_DOWN_BELOW_MAIN == ({lv | lv : GET_DOWN_MAIN & lv < level} /= {});
+HAS_UP_ABOVE_MAIN == ({lva | lva : GET_UP_MAIN & lva > level} /= {});
+HAS_DOWN_BELOW_MAIN == ({lvb | lvb : GET_DOWN_MAIN & lvb < level} /= {});
 
 NEEDS_MOVE_UP_MAIN == (broader_direction = kUp & level < kNLevels & HAS_UP_ABOVE_MAIN);
 NEEDS_MOVE_DOWN_MAIN == (broader_direction = kDown & level > 1 & HAS_DOWN_BELOW_MAIN)

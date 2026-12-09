@@ -17,6 +17,7 @@ PROPERTIES
     kMaxWeight = 5 &
     kMaxPassengers : NAT &
     kMaxPassengers = 6
+// Concrete to reduce boilerplate in the implementation.
 VARIABLES
     level,
     direction,
@@ -68,7 +69,15 @@ DEFINITIONS
         is_maintenance = FALSE &
         (dir = kUp or dir = kDown) &
         (dir = kUp => level /= kNLevels) &
-        (dir = kDown => level /= 1))
+        (dir = kDown => level /= 1));
+
+    CAN_CLOSE == (
+        direction = kStopped &
+        door = kOpen &
+        door_blocked = FALSE &
+        is_maintenance = FALSE &
+        weight <= kMaxWeight &
+        n_passengers <= kMaxPassengers)
 OPERATIONS
     is <-- get_maintenance = 
     BEGIN
@@ -103,10 +112,7 @@ OPERATIONS
     END;
     
     CloseDoor = PRE
-        weight <= kMaxWeight &
-        is_maintenance = FALSE &
-        door_blocked = FALSE &
-        n_passengers <= kMaxPassengers
+        CAN_CLOSE
     THEN
         door, door_open_time := kClosed, 0
      END;
@@ -177,5 +183,25 @@ OPERATIONS
     
     ToggleMaintenanceKey = BEGIN
         maintenance_requested := bool(maintenance_requested = FALSE)
-    END
+    END;
+    
+    res <-- get_level = BEGIN res := level END;
+
+    res <-- get_direction = BEGIN res := direction END;
+
+    res <-- get_door = BEGIN res := door END;
+
+    res <-- get_door_open_time = BEGIN res := door_open_time END;
+
+    res <-- get_door_blocked = BEGIN res := door_blocked END;
+
+    res <-- get_weight = BEGIN res := weight END;
+
+    res <-- get_n_passengers = BEGIN res := n_passengers END;
+
+    res <-- get_is_maintenance = BEGIN res := is_maintenance END;
+
+    res <-- get_maintenance_requested = BEGIN res := maintenance_requested END;
+
+    res <-- can_close = BEGIN res := bool(CAN_CLOSE) END
 END
