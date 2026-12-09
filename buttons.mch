@@ -95,6 +95,7 @@ OPERATIONS
         res := bool(level : up_requests & (GET_OBJECTIVES_DOWN - {level} = {}))
     END;
 
+    // Breaks a tie in the optimal manner.
     res <-- preferred_direction = BEGIN
         IF HAS_OBJECTIVE_UP & HAS_OBJECTIVE_DOWN THEN
             IF CLOSEST_UP < CLOSEST_DOWN THEN
@@ -103,7 +104,7 @@ OPERATIONS
                 res := kDown
             END
         ELSE
-            res := kUp
+            res := kStopped
         END
     END;
 

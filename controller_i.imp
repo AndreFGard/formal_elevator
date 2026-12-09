@@ -150,7 +150,7 @@ NoObjective =
             door_r  <-- get_door;
             maintenance_requested_r <-- get_maintenance_requested;
             can_close_r   <-- can_close;
-            preferred_direction_r   <-- preferred_direction;
+            preferred_direction_r := kStopped;
 
             // elevator stopped and wants maintenance
             IF maintenance_requested_r = TRUE & door_r = kClosed THEN
@@ -158,6 +158,7 @@ NoObjective =
 
             // is idle and twwo concurrent requests
             ELSIF has_up = TRUE & has_down = TRUE & broader_direction = kStopped & door_r = kClosed THEN
+                preferred_direction_r <-- preferred_direction;
                 broader_direction := preferred_direction_r;
                 state := kWorking
 

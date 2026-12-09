@@ -345,6 +345,9 @@ OPERATIONS
     first_up <-- first_up_objective(lvl) =
     BEGIN
         VAR scan_level, highest, up_side, down_side, is_objective IN
+            up_side := FALSE;
+            down_side := FALSE;
+            is_objective := FALSE;
             highest <-- highest_request;
             first_up := kNLevels + 1;
             scan_level := 1;
@@ -377,6 +380,8 @@ OPERATIONS
     last_down <-- last_down_objective(lvl) =
     BEGIN
         VAR scan_level, lowest, up_side, down_side IN
+            up_side := FALSE;
+            down_side := FALSE;
             lowest <-- lowest_request;
             last_down := 0;
             scan_level := 1;
@@ -489,9 +494,12 @@ OPERATIONS
     END;
 
     // Go in the direction of the closer objective.
+    // kStopped if there is not work in both directions.
     res <-- preferred_direction =
     BEGIN
         VAR lvl, first_up, last_down, dist_up, dist_down IN
+            dist_up := 0;
+            dist_down := 0;
             lvl <-- get_level;
             first_up <-- first_up_objective(lvl);
             last_down <-- last_down_objective(lvl);
@@ -504,7 +512,7 @@ OPERATIONS
                     res := kDown
                 END
             ELSE
-                res := kUp
+                res := kStopped
             END
         END
     END;
