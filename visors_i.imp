@@ -6,7 +6,11 @@ CONCRETE_VARIABLES
     int_mode,
     visor_level,
     visor_dir
-
+INVARIANT
+    ext_mode : DisplayMode &
+    int_mode : DisplayMode &
+    visor_level : NAT &
+    visor_dir : -1..1
 INITIALISATION
     ext_mode := kDisplayNormal ;
     int_mode := kDisplayNormal ;

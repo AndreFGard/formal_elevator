@@ -10,7 +10,6 @@ PROPERTIES
     valid_buttons = ({INTERNAL} * (1..kNLevels)) \/ 
                     ({UP} * (1..kNLevels-1)) \/ 
                     ({DOWN} * (2..kNLevels))
-// concrete to reduce boilerplate in  the implementation.
 VARIABLES
     requests,
     up_requests,

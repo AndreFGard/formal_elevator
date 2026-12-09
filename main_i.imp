@@ -18,7 +18,10 @@ PROMOTES
 INITIALISATION
     exception := FALSE ;
     phase := MAIN
-
+INVARIANT
+    exception : BOOL &
+    phase : CyclePhase
+    
 DEFINITIONS
 CAN_MOVE_CONT_MAIN(new_dir) == (
     new_dir: Direction & 
