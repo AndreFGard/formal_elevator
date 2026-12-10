@@ -1,6 +1,5 @@
 {
   "svg": "elevador.svg",
-  "model-name": "main",
   "items": [
     {
       "id": "car_body",
@@ -286,7 +285,7 @@
     {
       "id": "service_close_guard_overlay",
       "attr": "visibility",
-      "value": "IF direction = kStopped & is_maintenance = FALSE & door = kOpen & door_blocked = FALSE & weight <= kMaxWeight & n_passengers <= kMaxPassengers THEN \"hidden\" ELSE \"visible\" END"
+      "value": "IF direction = kStopped & is_maintenance = FALSE & door = kOpen & door_blocked = FALSE & weight < kMaxWeight & n_passengers < kMaxPassengers THEN \"hidden\" ELSE \"visible\" END"
     }
   ],
   "events": [

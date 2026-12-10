@@ -154,7 +154,6 @@ OPERATIONS
         weighs <= weight &
         n_passengers > 0
     THEN
-        // Assumes a saturated reading was exact (load == max + 1) when someone leaves.
         weight := weight - weighs ||
         n_passengers := n_passengers - 1
     END;

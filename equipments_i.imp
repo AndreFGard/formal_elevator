@@ -130,13 +130,16 @@ OPERATIONS
     // WEIGHT & PASSENGERS
     AddPassenger(weighs) =
     BEGIN
-        IF weighs < kMaxWeight + 1 - weight THEN
-            weight := weight + weighs
-        ELSE
-            weight := kMaxWeight + 1
-        END ;
-        IF n_passengers <= kMaxPassengers THEN
-            n_passengers := n_passengers + 1
+        VAR max_possible_weight IN
+            max_possible_weight := kMaxWeight + 1 - weight;
+            IF weighs < max_possible_weight THEN
+                weight := weight + weighs
+            ELSE
+                weight := kMaxWeight + 1
+            END ;
+            IF n_passengers <= kMaxPassengers THEN
+                n_passengers := n_passengers + 1
+            END
         END
     END;
 
