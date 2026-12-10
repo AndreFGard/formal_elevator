@@ -7,9 +7,8 @@ REFINES
 SEES
     equipments
 
-// Kind index k of every array: 0 = INTERNAL, 1 = UP, 2 = DOWN.
-// Floor index nn is 0..kNLevels: both index sets start at 0 because the C
-// translator requires zero lower bounds. Cell nn = 0 is a dummy that is initialised
+//  We use for each kind 0 = INTERNAL, 1 = UP, 2 = DOWN.
+// The Cell nn = 0 is a dummy that is not used.
 // and never read or written; the valid floors are INTERNAL 1..kNLevels,
 // UP 1..kNLevels-1, DOWN 2..kNLevels (other cells keep their initial value).
 CONCRETE_VARIABLES
@@ -20,12 +19,14 @@ CONCRETE_VARIABLES
     c_blink
 
 INVARIANT
+    /* the original per-floor requests are now indexed by kind (up down etc)
     c_requests : (0..2) * (0..kNLevels) --> BOOL &
     c_pressed : (0..2) * (0..kNLevels) --> BOOL &
     c_press_time : (0..2) * (0..kNLevels) --> 0..3 &
     c_leds : (0..2) * (0..kNLevels) --> LedState &
     c_blink : (0..2) * (0..kNLevels) --> 0..1 &
 
+    // links 
     requests = { nn | nn : 1..kNLevels & c_requests(0,nn) = TRUE } &
     up_requests = { nn | nn : 1..(kNLevels-1) & c_requests(1,nn) = TRUE } &
     down_requests = { nn | nn : 2..kNLevels & c_requests(2,nn) = TRUE } &
@@ -35,6 +36,7 @@ INVARIANT
         ({UP} * { nn | nn : 1..(kNLevels-1) & c_pressed(1,nn) = TRUE }) \/
         ({DOWN} * { nn | nn : 2..kNLevels & c_pressed(2,nn) = TRUE }) &
 
+    // counters
     !nn.(nn : 1..kNLevels =>
         (press_time(INTERNAL |-> nn) = c_press_time(0,nn) or
          (press_time(INTERNAL |-> nn) >= 3 & c_press_time(0,nn) = 3))) &
@@ -45,12 +47,14 @@ INVARIANT
         (press_time(DOWN |-> nn) = c_press_time(2,nn) or
          (press_time(DOWN |-> nn) >= 3 & c_press_time(2,nn) = 3))) &
 
+    // leds
     !nn.(nn : 1..kNLevels =>
         leds(INTERNAL |-> nn) = c_leds(0,nn)) &
     !nn.(nn : 1..(kNLevels-1) =>
         leds(UP |-> nn) = c_leds(1,nn)) &
     !nn.(nn : 2..kNLevels =>
         leds(DOWN |-> nn) = c_leds(2,nn)) &
+
 
     !nn.(nn : 1..kNLevels =>
         blink_time(INTERNAL |-> nn) = c_blink(0,nn)) &
@@ -59,6 +63,7 @@ INVARIANT
     !nn.(nn : 2..kNLevels =>
         blink_time(DOWN |-> nn) = c_blink(2,nn)) &
 
+    /* A button that is held down and still has an outstanding request has its timer below 3, because they are reset
     !bb.((bb : valid_buttons & bb : pressed_buttons &
          bb : (({INTERNAL} * requests) \/ ({UP} * up_requests) \/ ({DOWN} * down_requests)))
         => press_time(bb) < 3)
@@ -142,6 +147,7 @@ OPERATIONS
                     END;
                     floor_idx := floor_idx + 1
                 INVARIANT
+                    // Proves also that the cells only get valid values.
                     floor_idx : floor_lo..(floor_hi + 1) & floor_lo : 1..2 & floor_hi : 4..5 &
                     c_pressed : (0..2) * (0..kNLevels) --> BOOL &
                     c_press_time : (0..2) * (0..kNLevels) --> 0..3

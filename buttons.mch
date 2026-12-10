@@ -62,14 +62,19 @@ INVARIANT
     
     // helps controller
     (up_requests \/ down_requests \/ requests) <: 1..(kNLevels)
+ASSERTIONS
+    // Saves many POs.
+    !nn.(nn : 1..kNLevels => (INTERNAL |-> nn) : valid_buttons);
+    !nn.(nn : 1..(kNLevels-1) => (UP |-> nn) : valid_buttons);
+    !nn.(nn : 2..kNLevels => (DOWN |-> nn) : valid_buttons)
 INITIALISATION
     requests := {} ||
     up_requests := {} ||
     down_requests := {} ||
-    press_time := valid_buttons * {0} ||
-    leds := valid_buttons * {OFF} ||
+    press_time := %bb.(bb : valid_buttons | 0) ||
+    leds := %bb.(bb : valid_buttons | OFF) ||
     pressed_buttons := {} ||
-    blink_time := valid_buttons * {0}
+    blink_time := %bb.(bb : valid_buttons | 0)
 OPERATIONS
     res <-- GetRequest(num) = PRE
         num : 1..kNLevels
@@ -217,10 +222,10 @@ OPERATIONS
         requests := {} ||
         up_requests := {} ||
         down_requests := {} ||
-        press_time := valid_buttons * {0} ||
-        leds := valid_buttons * {OFF} ||
+        press_time := %bb.(bb : valid_buttons | 0) ||
+        leds := %bb.(bb : valid_buttons | OFF) ||
         pressed_buttons := {} ||
-        blink_time := valid_buttons * {0}
+        blink_time := %bb.(bb : valid_buttons | 0)
     END;
     
     reach_floor(num, bdir) =
