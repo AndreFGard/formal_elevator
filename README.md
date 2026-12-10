@@ -5,3 +5,6 @@
 
 # Prob2-UI
  Increase the MAXINT, set lazy sets to on, increase max set size. Otherwise, NAT will be =  0..3,
+
+# C and code-generation
+Code can be generated without further problems, and in visualization there are instructions on how to compile it. Additionally, we include an experimental visualization tool based on the binaries.
