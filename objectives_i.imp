@@ -1,12 +1,9 @@
 IMPLEMENTATION
     objectives_i
-
 REFINES
     objectives
-
 SEES
-    equipments, buttons
-
+    equipments, buttons, core
 DEFINITIONS
     CABIN_OR_UP_FLOORS == { fl | fl : 1..kNLevels & (fl : requests or (fl < kNLevels & fl : up_requests)) };
     CABIN_OR_DOWN_FLOORS == { fl | fl : 1..kNLevels & (fl : requests or (fl > 1 & fl : down_requests)) };

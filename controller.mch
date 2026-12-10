@@ -1,5 +1,6 @@
 MACHINE
     controller
+SEES core
 EXTENDS equipments, buttons, objectives
 /*
 PROMOTES

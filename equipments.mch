@@ -1,8 +1,9 @@
 MACHINE
       equipments
+SEES
+    core
 SETS
     DoorState = {kOpen, kClosed};
-    Direction = {kUp, kDown, kStopped};
     LedState = {ON, OFF, BLINK}
 CONSTANTS
     kNLevels, kMaxDoorOpenTime, kMaxWeight, kMaxPassengers
@@ -35,8 +36,9 @@ INVARIANT
     door_blocked: BOOL &
     door_open_time : NAT &
     door_open_time <= kMaxDoorOpenTime &
-    weight : NAT &
-    n_passengers : NAT &
+    // Max + 1 indicates balance beyond its range.
+    weight : 0..(kMaxWeight + 1) &
+    n_passengers : 0..(kMaxPassengers + 1) &
     is_maintenance : BOOL &
     maintenance_requested: BOOL  &
     
@@ -129,12 +131,19 @@ OPERATIONS
     
     AddPassenger(weighs) = 
     PRE
-        direction = kStopped & 
+        direction = kStopped &
         door = kOpen &
         weighs : NAT
     THEN
-        weight := weight + weighs ||
-        n_passengers := n_passengers + 1
+        // Boarding is never refused; the readings saturate instead.
+        IF weighs < kMaxWeight + 1 - weight THEN
+            weight := weight + weighs
+        ELSE
+            weight := kMaxWeight + 1
+        END ||
+        IF n_passengers <= kMaxPassengers THEN
+            n_passengers := n_passengers + 1
+        END
     END;
     
     RemovePassenger(weighs) = 
@@ -145,6 +154,7 @@ OPERATIONS
         weighs <= weight &
         n_passengers > 0
     THEN
+        // Assumes a saturated reading was exact (load == max + 1) when someone leaves.
         weight := weight - weighs ||
         n_passengers := n_passengers - 1
     END;

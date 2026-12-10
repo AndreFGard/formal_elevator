@@ -1,7 +1,7 @@
 MACHINE
     buttons
 SEES
-    equipments
+    equipments, core
 DEFINITIONS
     next_press_time == (
         press_time <+

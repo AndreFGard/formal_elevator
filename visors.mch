@@ -1,5 +1,7 @@
 MACHINE
     visors
+SEES
+    core
 SETS
     DisplayMode = {
         kDisplayNormal,
@@ -16,12 +18,12 @@ INVARIANT
     ext_mode : DisplayMode &
     int_mode : DisplayMode &
     visor_level : NAT &
-    visor_dir : -1..1
+    visor_dir : Direction
 INITIALISATION
     ext_mode := kDisplayNormal ||
     int_mode := kDisplayNormal ||
     visor_level := 1 ||
-    visor_dir := 0
+    visor_dir := kStopped
 OPERATIONS
     tick_visors(level_v, going_up, going_down, is_maintenance_v, door_broken, overweight) =
     PRE
@@ -34,13 +36,13 @@ OPERATIONS
     THEN
         visor_level := level_v ||
         IF is_maintenance_v = TRUE or door_broken = TRUE THEN
-            visor_dir := 0
+            visor_dir := kStopped
         ELSIF going_up = TRUE THEN
-            visor_dir := 1
+            visor_dir := kUp
         ELSIF going_down = TRUE THEN
-            visor_dir := -1
+            visor_dir := kDown
         ELSE
-            visor_dir := 0
+            visor_dir := kStopped
         END ||
         IF is_maintenance_v = TRUE THEN
             ext_mode := kDisplayMaintenance

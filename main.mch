@@ -1,5 +1,7 @@
 MACHINE
     main
+SEES
+    core
 INCLUDES
     controller, visors
 PROMOTES
@@ -30,7 +32,7 @@ INVARIANT
 
     // links visor to equipments.
     visor_level : 1..kNLevels &
-    visor_dir : -1..1 &
+    visor_dir : Direction &
     (phase = BUTTONS => visor_level = level)
 INITIALISATION
     exception := FALSE ||

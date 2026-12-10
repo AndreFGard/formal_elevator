@@ -5,7 +5,8 @@
 
 IMPLEMENTATION equipments_i
 REFINES equipments
-    
+SEES
+    core
 CONCRETE_VARIABLES
     level,
     direction,
@@ -42,8 +43,8 @@ INVARIANT
     door_blocked: BOOL &
     door_open_time : NAT &
     door_open_time <= kMaxDoorOpenTime &
-    weight : NAT &
-    n_passengers : NAT &
+    weight : 0..(kMaxWeight + 1) &
+    n_passengers : 0..(kMaxPassengers + 1) &
     is_maintenance : BOOL &
     maintenance_requested: BOOL  &
     
@@ -129,8 +130,14 @@ OPERATIONS
     // WEIGHT & PASSENGERS
     AddPassenger(weighs) =
     BEGIN
-        weight := weight + weighs ;
-        n_passengers := n_passengers + 1
+        IF weighs < kMaxWeight + 1 - weight THEN
+            weight := weight + weighs
+        ELSE
+            weight := kMaxWeight + 1
+        END ;
+        IF n_passengers <= kMaxPassengers THEN
+            n_passengers := n_passengers + 1
+        END
     END;
 
 

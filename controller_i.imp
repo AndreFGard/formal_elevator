@@ -1,6 +1,8 @@
 
 IMPLEMENTATION controller_i
 REFINES controller
+SEES
+    core
 IMPORTS
     equipments, buttons, objectives
 PROMOTES

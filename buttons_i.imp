@@ -5,7 +5,19 @@ REFINES
     buttons
 
 SEES
-    equipments
+    equipments, core
+
+CONCRETE_CONSTANTS
+    kInternal_c, kUp_c, kDown_c
+PROPERTIES
+    kInternal_c : 0..2 &
+    kUp_c : 0..2 &
+    kDown_c : 0..2 &
+    kInternal_c /= kUp_c & kInternal_c /= kDown_c & kUp_c /= kDown_c
+VALUES
+    kInternal_c = 0;
+    kUp_c = 1;
+    kDown_c = 2
 
 //  We use for each kind 0 = INTERNAL, 1 = UP, 2 = DOWN.
 // The Cell nn = 0 is a dummy that is not used.
@@ -19,7 +31,7 @@ CONCRETE_VARIABLES
     c_blink
 
 INVARIANT
-    /* the original per-floor requests are now indexed by kind (up down etc)
+    /* the original per-floor requests are now indexed by kind (up down etc) */
     c_requests : (0..2) * (0..kNLevels) --> BOOL &
     c_pressed : (0..2) * (0..kNLevels) --> BOOL &
     c_press_time : (0..2) * (0..kNLevels) --> 0..3 &
@@ -27,43 +39,43 @@ INVARIANT
     c_blink : (0..2) * (0..kNLevels) --> 0..1 &
 
     // links 
-    requests = { nn | nn : 1..kNLevels & c_requests(0,nn) = TRUE } &
-    up_requests = { nn | nn : 1..(kNLevels-1) & c_requests(1,nn) = TRUE } &
-    down_requests = { nn | nn : 2..kNLevels & c_requests(2,nn) = TRUE } &
+    requests = { nn | nn : 1..kNLevels & c_requests(kInternal_c,nn) = TRUE } &
+    up_requests = { nn | nn : 1..(kNLevels-1) & c_requests(kUp_c,nn) = TRUE } &
+    down_requests = { nn | nn : 2..kNLevels & c_requests(kDown_c,nn) = TRUE } &
 
     pressed_buttons =
-        ({INTERNAL} * { nn | nn : 1..kNLevels & c_pressed(0,nn) = TRUE }) \/
-        ({UP} * { nn | nn : 1..(kNLevels-1) & c_pressed(1,nn) = TRUE }) \/
-        ({DOWN} * { nn | nn : 2..kNLevels & c_pressed(2,nn) = TRUE }) &
+        ({INTERNAL} * { nn | nn : 1..kNLevels & c_pressed(kInternal_c,nn) = TRUE }) \/
+        ({UP} * { nn | nn : 1..(kNLevels-1) & c_pressed(kUp_c,nn) = TRUE }) \/
+        ({DOWN} * { nn | nn : 2..kNLevels & c_pressed(kDown_c,nn) = TRUE }) &
 
     // counters
     !nn.(nn : 1..kNLevels =>
-        (press_time(INTERNAL |-> nn) = c_press_time(0,nn) or
-         (press_time(INTERNAL |-> nn) >= 3 & c_press_time(0,nn) = 3))) &
+        (press_time(INTERNAL |-> nn) = c_press_time(kInternal_c,nn) or
+         (press_time(INTERNAL |-> nn) >= 3 & c_press_time(kInternal_c,nn) = 3))) &
     !nn.(nn : 1..(kNLevels-1) =>
-        (press_time(UP |-> nn) = c_press_time(1,nn) or
-         (press_time(UP |-> nn) >= 3 & c_press_time(1,nn) = 3))) &
+        (press_time(UP |-> nn) = c_press_time(kUp_c,nn) or
+         (press_time(UP |-> nn) >= 3 & c_press_time(kUp_c,nn) = 3))) &
     !nn.(nn : 2..kNLevels =>
-        (press_time(DOWN |-> nn) = c_press_time(2,nn) or
-         (press_time(DOWN |-> nn) >= 3 & c_press_time(2,nn) = 3))) &
+        (press_time(DOWN |-> nn) = c_press_time(kDown_c,nn) or
+         (press_time(DOWN |-> nn) >= 3 & c_press_time(kDown_c,nn) = 3))) &
 
     // leds
     !nn.(nn : 1..kNLevels =>
-        leds(INTERNAL |-> nn) = c_leds(0,nn)) &
+        leds(INTERNAL |-> nn) = c_leds(kInternal_c,nn)) &
     !nn.(nn : 1..(kNLevels-1) =>
-        leds(UP |-> nn) = c_leds(1,nn)) &
+        leds(UP |-> nn) = c_leds(kUp_c,nn)) &
     !nn.(nn : 2..kNLevels =>
-        leds(DOWN |-> nn) = c_leds(2,nn)) &
+        leds(DOWN |-> nn) = c_leds(kDown_c,nn)) &
 
 
     !nn.(nn : 1..kNLevels =>
-        blink_time(INTERNAL |-> nn) = c_blink(0,nn)) &
+        blink_time(INTERNAL |-> nn) = c_blink(kInternal_c,nn)) &
     !nn.(nn : 1..(kNLevels-1) =>
-        blink_time(UP |-> nn) = c_blink(1,nn)) &
+        blink_time(UP |-> nn) = c_blink(kUp_c,nn)) &
     !nn.(nn : 2..kNLevels =>
-        blink_time(DOWN |-> nn) = c_blink(2,nn)) &
+        blink_time(DOWN |-> nn) = c_blink(kDown_c,nn)) &
 
-    /* A button that is held down and still has an outstanding request has its timer below 3, because they are reset
+    /* A button that is held down and still has an outstanding request has its timer below 3, because they are reset */
     !bb.((bb : valid_buttons & bb : pressed_buttons &
          bb : (({INTERNAL} * requests) \/ ({UP} * up_requests) \/ ({DOWN} * down_requests)))
         => press_time(bb) < 3)
@@ -82,7 +94,7 @@ OPERATIONS
     BEGIN
         VAR req_value IN
             res := FALSE;
-            req_value := c_requests(0,num);
+            req_value := c_requests(kInternal_c,num);
             IF req_value = TRUE THEN
                 res := TRUE
             END
@@ -93,7 +105,7 @@ OPERATIONS
     BEGIN
         VAR req_value IN
             res := FALSE;
-            req_value := c_requests(1,num);
+            req_value := c_requests(kUp_c,num);
             IF req_value = TRUE THEN
                 res := TRUE
             END
@@ -104,7 +116,7 @@ OPERATIONS
     BEGIN
         VAR req_value IN
             res := FALSE;
-            req_value := c_requests(2,num);
+            req_value := c_requests(kDown_c,num);
             IF req_value = TRUE THEN
                 res := TRUE
             END
@@ -126,16 +138,16 @@ OPERATIONS
             blink_floor := 0;
 
             // Press timers
-            kind_idx := 0;
+            kind_idx := kInternal_c;
             WHILE kind_idx <= 2 DO
                 floor_lo := 1;
                 floor_hi := kNLevels;
                 // UP
-                IF kind_idx = 1 THEN
+                IF kind_idx = kUp_c THEN
                     floor_hi := kNLevels - 1
                 END;
                 // DOWN
-                IF kind_idx = 2 THEN
+                IF kind_idx = kDown_c THEN
                     floor_lo := 2
                 END;
                 floor_idx := floor_lo;
@@ -162,14 +174,14 @@ OPERATIONS
             END;
 
             // Blinking
-            kind_idx := 0;
+            kind_idx := kInternal_c;
             WHILE kind_idx <= 2 DO
                 floor_lo := 1;
                 floor_hi := kNLevels;
-                IF kind_idx = 1 THEN
+                IF kind_idx = kUp_c THEN
                     floor_hi := kNLevels - 1
                 END;
-                IF kind_idx = 2 THEN
+                IF kind_idx = kDown_c THEN
                     floor_lo := 2
                 END;
                 floor_idx := floor_lo;
@@ -208,11 +220,11 @@ OPERATIONS
             // Chooses the floor that wont get cancelled, if needed
             floor_idx := 1;
             WHILE floor_idx <= kNLevels DO
-                is_requested := c_requests(0,floor_idx);
+                is_requested := c_requests(kInternal_c,floor_idx);
                 IF is_requested = TRUE THEN
-                    is_pressed := c_pressed(0,floor_idx);
+                    is_pressed := c_pressed(kInternal_c,floor_idx);
                     IF is_pressed = TRUE THEN
-                        press_time_now := c_press_time(0,floor_idx);
+                        press_time_now := c_press_time(kInternal_c,floor_idx);
                         IF press_time_now = 3 THEN
                             has_expired_internal := TRUE;
                             IF blink_floor = 0 THEN
@@ -237,11 +249,11 @@ OPERATIONS
             END;
 
             // Up and down cancelling
-            kind_idx := 1;
+            kind_idx := kUp_c;
             WHILE kind_idx <= 2 DO
                 floor_lo := 1;
                 floor_hi := kNLevels - 1;
-                IF kind_idx = 2 THEN
+                IF kind_idx = kDown_c THEN
                     floor_lo := 2;
                     floor_hi := kNLevels
                 END;
@@ -276,23 +288,23 @@ OPERATIONS
             IF has_expired_internal = TRUE THEN
                 floor_idx := 1;
                 WHILE floor_idx <= kNLevels DO
-                    is_requested := c_requests(0,floor_idx);
+                    is_requested := c_requests(kInternal_c,floor_idx);
                     IF is_requested = TRUE THEN
-                        is_pressed := c_pressed(0,floor_idx);
+                        is_pressed := c_pressed(kInternal_c,floor_idx);
                         IF is_pressed = TRUE THEN
-                            press_time_now := c_press_time(0,floor_idx);
+                            press_time_now := c_press_time(kInternal_c,floor_idx);
                             IF press_time_now = 3 THEN
-                                c_press_time(0,floor_idx) := 0;
+                                c_press_time(kInternal_c,floor_idx) := 0;
                                 IF has_other_internal = TRUE THEN
-                                    c_requests(0,floor_idx) := FALSE;
-                                    c_leds(0,floor_idx) := OFF
+                                    c_requests(kInternal_c,floor_idx) := FALSE;
+                                    c_leds(kInternal_c,floor_idx) := OFF
                                 ELSE
                                     IF floor_idx = blink_floor THEN
-                                        c_leds(0,floor_idx) := BLINK;
-                                        c_blink(0,floor_idx) := 0
+                                        c_leds(kInternal_c,floor_idx) := BLINK;
+                                        c_blink(kInternal_c,floor_idx) := 0
                                     ELSE
-                                        c_requests(0,floor_idx) := FALSE;
-                                        c_leds(0,floor_idx) := OFF
+                                        c_requests(kInternal_c,floor_idx) := FALSE;
+                                        c_leds(kInternal_c,floor_idx) := OFF
                                     END
                                 END
                             END
@@ -319,13 +331,13 @@ OPERATIONS
         VAR maintenance_mode IN
             maintenance_mode <-- get_maintenance;
             IF maintenance_mode = FALSE THEN
-                c_requests(0,num) := TRUE;
-                c_leds(0,num) := ON;
-                c_pressed(0,num) := TRUE;
-                c_press_time(0,num) := 0
+                c_requests(kInternal_c,num) := TRUE;
+                c_leds(kInternal_c,num) := ON;
+                c_pressed(kInternal_c,num) := TRUE;
+                c_press_time(kInternal_c,num) := 0
             ELSE
-                c_leds(0,num) := BLINK;
-                c_blink(0,num) := 0
+                c_leds(kInternal_c,num) := BLINK;
+                c_blink(kInternal_c,num) := 0
             END
         END
     END;
@@ -335,13 +347,13 @@ OPERATIONS
         VAR maintenance_mode IN
             maintenance_mode <-- get_maintenance;
             IF maintenance_mode = FALSE THEN
-                c_requests(1,num) := TRUE;
-                c_leds(1,num) := ON;
-                c_pressed(1,num) := TRUE;
-                c_press_time(1,num) := 0
+                c_requests(kUp_c,num) := TRUE;
+                c_leds(kUp_c,num) := ON;
+                c_pressed(kUp_c,num) := TRUE;
+                c_press_time(kUp_c,num) := 0
             ELSE
-                c_leds(1,num) := BLINK;
-                c_blink(1,num) := 0
+                c_leds(kUp_c,num) := BLINK;
+                c_blink(kUp_c,num) := 0
             END
         END
     END;
@@ -351,33 +363,33 @@ OPERATIONS
         VAR maintenance_mode IN
             maintenance_mode <-- get_maintenance;
             IF maintenance_mode = FALSE THEN
-                c_requests(2,num) := TRUE;
-                c_leds(2,num) := ON;
-                c_pressed(2,num) := TRUE;
-                c_press_time(2,num) := 0
+                c_requests(kDown_c,num) := TRUE;
+                c_leds(kDown_c,num) := ON;
+                c_pressed(kDown_c,num) := TRUE;
+                c_press_time(kDown_c,num) := 0
             ELSE
-                c_leds(2,num) := BLINK;
-                c_blink(2,num) := 0
+                c_leds(kDown_c,num) := BLINK;
+                c_blink(kDown_c,num) := 0
             END
         END
     END;
 
     release_level(num) =
     BEGIN
-        c_pressed(0,num) := FALSE;
-        c_press_time(0,num) := 0
+        c_pressed(kInternal_c,num) := FALSE;
+        c_press_time(kInternal_c,num) := 0
     END;
 
     release_up(num) =
     BEGIN
-        c_pressed(1,num) := FALSE;
-        c_press_time(1,num) := 0
+        c_pressed(kUp_c,num) := FALSE;
+        c_press_time(kUp_c,num) := 0
     END;
 
     release_down(num) =
     BEGIN
-        c_pressed(2,num) := FALSE;
-        c_press_time(2,num) := 0
+        c_pressed(kDown_c,num) := FALSE;
+        c_press_time(kDown_c,num) := 0
     END;
 
     clear_all =
@@ -391,32 +403,32 @@ OPERATIONS
 
     reach_floor(num, bdir) =
     BEGIN
-        c_requests(0,num) := FALSE;
+        c_requests(kInternal_c,num) := FALSE;
 
         IF bdir = kUp THEN
-            c_leds(0,num) := OFF;
+            c_leds(kInternal_c,num) := OFF;
             IF num < kNLevels THEN
-                c_requests(1,num) := FALSE;
-                c_leds(1,num) := OFF
+                c_requests(kUp_c,num) := FALSE;
+                c_leds(kUp_c,num) := OFF
             END
 
         ELSIF bdir = kDown THEN
-            c_leds(0,num) := OFF;
+            c_leds(kInternal_c,num) := OFF;
             IF num > 1 THEN
-                c_requests(2,num) := FALSE;
-                c_leds(2,num) := OFF
+                c_requests(kDown_c,num) := FALSE;
+                c_leds(kDown_c,num) := OFF
             END
 
         ELSE
-            c_leds(0,num) := OFF;
+            c_leds(kInternal_c,num) := OFF;
             IF num < kNLevels THEN
-                c_requests(1,num) := FALSE;
-                c_leds(1,num) := OFF
+                c_requests(kUp_c,num) := FALSE;
+                c_leds(kUp_c,num) := OFF
             END;
 
             IF num > 1 THEN
-                c_requests(2,num) := FALSE;
-                c_leds(2,num) := OFF
+                c_requests(kDown_c,num) := FALSE;
+                c_leds(kDown_c,num) := OFF
             END
         END
     END

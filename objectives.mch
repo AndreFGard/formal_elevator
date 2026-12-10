@@ -1,7 +1,7 @@
 MACHINE
     objectives
 SEES
-    equipments, buttons
+    equipments, buttons, core
 DEFINITIONS
     ALL_OBJECTIVES == (requests \/ up_requests \/ down_requests);
 

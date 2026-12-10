@@ -5,6 +5,8 @@
 
 IMPLEMENTATION main_i
 REFINES main
+SEES
+    core
 
 CONCRETE_VARIABLES
     exception,
