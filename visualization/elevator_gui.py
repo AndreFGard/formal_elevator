@@ -840,6 +840,7 @@ class ElevatorGUI:
         ).pack(anchor="e", pady=(4, 0))
 
     def log(self, msg: str):
+        print(msg, flush=True)
         self.txt_log.config(state="normal")
         self.txt_log.insert("end", f"{msg}\n")
         self.txt_log.see("end")
