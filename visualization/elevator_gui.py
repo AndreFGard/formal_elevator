@@ -1,223 +1,21 @@
 #!/usr/bin/env python3
 """
-
-Uso:
-    python elevator_gui-v2.py [pasta_dos_arquivos_C]
+python visualization/copy_files.py atelierB-C-Folder
+python visualization/elevator_gui.py
 """
 
-import atexit
 import ctypes
-import glob
-import os
-import platform
-import shutil
+import re
 import subprocess
 import sys
-import tempfile
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox
+from tkinter import messagebox
+from types import SimpleNamespace
 
-REQUIRED_C_FILES = [
-    "equipments.h",
-    "equipments_i.c",
-    "buttons.h",
-    "buttons_i.c",
-    "controller.h",
-    "controller_i.c",
-    "visors.h",
-    "visors_i.c",
-    "main.h",
-    "main_i.c",
-]
+HERE = Path(__file__).resolve().parent
+LIB_PATH = HERE / "build" / "libelevator.so"
 
-BRIDGE_C_SOURCE = r"""
-#include <stdint.h>
-#include <stdbool.h>
-
-#ifdef _WIN32
-#define B_EXPORT __declspec(dllexport)
-#else
-#define B_EXPORT __attribute__((visibility("default")))
-#endif
-
-#include "equipments_i.c"
-#include "buttons_i.c"
-#include "controller_i.c"
-#include "visors_i.c"
-#include "main_i.c"
-
-typedef struct {
-    int32_t level;
-    int32_t direction;
-    int32_t broader_direction;
-    int32_t door;
-    int32_t door_open_time;
-    int32_t door_blocked;
-    int32_t weight;
-    int32_t n_passengers;
-    int32_t is_maintenance;
-    int32_t maintenance_requested;
-    int32_t can_close;
-
-    int32_t state;
-    int32_t phase;
-    int32_t exception;
-
-    int32_t ext_mode;
-    int32_t int_mode;
-    int32_t visor_level;
-    int32_t visor_dir;
-
-    int32_t max_levels;
-    int32_t max_door_open_time;
-    int32_t max_weight;
-    int32_t max_passengers;
-
-    int32_t req_int[5];
-    int32_t req_up[5];
-    int32_t req_down[5];
-
-    int32_t pressed_int[5];
-    int32_t pressed_up[5];
-    int32_t pressed_down[5];
-
-    int32_t ptime_int[5];
-    int32_t ptime_up[5];
-    int32_t ptime_down[5];
-
-    int32_t led_int[5];
-    int32_t led_up[5];
-    int32_t led_down[5];
-
-    int32_t btime_int[5];
-    int32_t btime_up[5];
-    int32_t btime_down[5];
-
-    int32_t has_obj_up;
-    int32_t has_obj_down;
-    int32_t at_obj_up;
-    int32_t at_obj_down;
-    int32_t has_above_up;
-    int32_t has_below_down;
-    int32_t pref_dir;
-} ElevatorSnapshot;
-
-B_EXPORT void b_init(void) { main__INITIALISATION(); }
-B_EXPORT void b_tick_main(void) { main__TickMain(); }
-B_EXPORT void b_tick_visors(void) { main__TickVisors(); }
-B_EXPORT void b_tick_buttons(void) { main__TickButtons(); }
-
-B_EXPORT void b_press_level(int32_t num) { main__press_level(num); }
-B_EXPORT void b_press_up(int32_t num) { main__press_up(num); }
-B_EXPORT void b_press_down(int32_t num) { main__press_down(num); }
-B_EXPORT void b_release_level(int32_t num) { main__release_level(num); }
-B_EXPORT void b_release_up(int32_t num) { main__release_up(num); }
-B_EXPORT void b_release_down(int32_t num) { main__release_down(num); }
-
-B_EXPORT void b_button_open(void) { main__button_open(); }
-B_EXPORT void b_button_close(void) { main__button_close(); }
-B_EXPORT void b_block_door(void) { main__BlockDoor(); }
-B_EXPORT void b_unblock_door(void) { main__UnblockDoor(); }
-B_EXPORT void b_add_passenger(int32_t weighs) { main__AddPassenger(weighs); }
-B_EXPORT void b_remove_passenger(int32_t weighs) { main__RemovePassenger(weighs); }
-B_EXPORT void b_toggle_maintenance(void) { main__ToggleMaintenanceKey(); }
-
-B_EXPORT void b_get_snapshot(ElevatorSnapshot *s) {
-    int32_t lv = 1;
-    equipments__Direction dir = equipments__kStopped;
-    equipments__Direction bdir = equipments__kStopped;
-    equipments__DoorState dr = equipments__kClosed;
-    int32_t dtime = 0;
-    bool dblk = false;
-    int32_t wt = 0;
-    int32_t np = 0;
-    bool is_m = false;
-    bool m_req = false;
-    bool can_c = false;
-    controller__MainState st = controller__kNoObjective;
-
-    bool hu = false, hd = false, au = false, ad = false, abu = false, bld = false;
-    equipments__Direction pdir = equipments__kStopped;
-
-    equipments__GetLevel(&lv);
-    equipments__GetDirection(&dir);
-    controller__GetBroaderDirection(&bdir);
-    equipments__GetDoor(&dr);
-    equipments__GetDoorOpenTime(&dtime);
-    equipments__GetDoorBlocked(&dblk);
-    equipments__GetWeight(&wt);
-    equipments__GetNPassengers(&np);
-    equipments__GetIsMaintenance(&is_m);
-    equipments__GetMaintenanceRequested(&m_req);
-    equipments__CanClose(&can_c);
-    controller__GetState(&st);
-
-    buttons__has_objective_up(&hu);
-    buttons__has_objective_down(&hd);
-    buttons__at_objective_up(&au);
-    buttons__at_objective_down(&ad);
-    buttons__has_objective_above_up(&abu);
-    buttons__has_objective_below_down(&bld);
-    buttons__preferred_direction(&pdir);
-
-    s->level = lv;
-    s->direction = (int32_t)dir;
-    s->broader_direction = (int32_t)bdir;
-    s->door = (int32_t)dr;
-    s->door_open_time = dtime;
-    s->door_blocked = dblk ? 1 : 0;
-    s->weight = wt;
-    s->n_passengers = np;
-    s->is_maintenance = is_m ? 1 : 0;
-    s->maintenance_requested = m_req ? 1 : 0;
-    s->can_close = can_c ? 1 : 0;
-
-    s->state = (int32_t)st;
-    s->phase = (int32_t)main__phase;
-    s->exception = main__exception ? 1 : 0;
-
-    s->ext_mode = (int32_t)visors__ext_mode;
-    s->int_mode = (int32_t)visors__int_mode;
-    s->visor_level = visors__visor_level;
-    s->visor_dir = visors__visor_dir;
-
-    s->max_levels = equipments__kNLevels;
-    s->max_door_open_time = equipments__kMaxDoorOpenTime;
-    s->max_weight = equipments__kMaxWeight;
-    s->max_passengers = equipments__kMaxPassengers;
-
-    for (int i = 0; i < 5; i++) {
-        s->req_int[i] = buttons__c_requests[i] ? 1 : 0;
-        s->req_up[i] = buttons__c_up_requests[i] ? 1 : 0;
-        s->req_down[i] = buttons__c_down_requests[i] ? 1 : 0;
-
-        s->pressed_int[i] = buttons__c_pressed_internal[i] ? 1 : 0;
-        s->pressed_up[i] = buttons__c_pressed_up[i] ? 1 : 0;
-        s->pressed_down[i] = buttons__c_pressed_down[i] ? 1 : 0;
-
-        s->ptime_int[i] = buttons__c_press_time_internal[i];
-        s->ptime_up[i] = buttons__c_press_time_up[i];
-        s->ptime_down[i] = buttons__c_press_time_down[i];
-
-        s->led_int[i] = (int32_t)buttons__c_leds_internal[i];
-        s->led_up[i] = (int32_t)buttons__c_leds_up[i];
-        s->led_down[i] = (int32_t)buttons__c_leds_down[i];
-
-        s->btime_int[i] = buttons__c_blink_time_internal[i];
-        s->btime_up[i] = buttons__c_blink_time_up[i];
-        s->btime_down[i] = buttons__c_blink_time_down[i];
-    }
-
-    s->has_obj_up = hu ? 1 : 0;
-    s->has_obj_down = hd ? 1 : 0;
-    s->at_obj_up = au ? 1 : 0;
-    s->at_obj_down = ad ? 1 : 0;
-    s->has_above_up = abu ? 1 : 0;
-    s->has_below_down = bld ? 1 : 0;
-    s->pref_dir = (int32_t)pdir;
-}
-"""
 
 DOOR_OPEN = 0
 DOOR_CLOSED = 1
@@ -275,195 +73,130 @@ DISP_STYLES = {
 }
 
 
-class ElevatorSnapshot(ctypes.Structure):
-    _fields_ = [
-        ("level", ctypes.c_int32),
-        ("direction", ctypes.c_int32),
-        ("broader_direction", ctypes.c_int32),
-        ("door", ctypes.c_int32),
-        ("door_open_time", ctypes.c_int32),
-        ("door_blocked", ctypes.c_int32),
-        ("weight", ctypes.c_int32),
-        ("n_passengers", ctypes.c_int32),
-        ("is_maintenance", ctypes.c_int32),
-        ("maintenance_requested", ctypes.c_int32),
-        ("can_close", ctypes.c_int32),
-        ("state", ctypes.c_int32),
-        ("phase", ctypes.c_int32),
-        ("exception", ctypes.c_int32),
-        ("ext_mode", ctypes.c_int32),
-        ("int_mode", ctypes.c_int32),
-        ("visor_level", ctypes.c_int32),
-        ("visor_dir", ctypes.c_int32),
-        ("max_levels", ctypes.c_int32),
-        ("max_door_open_time", ctypes.c_int32),
-        ("max_weight", ctypes.c_int32),
-        ("max_passengers", ctypes.c_int32),
-        ("req_int", ctypes.c_int32 * 5),
-        ("req_up", ctypes.c_int32 * 5),
-        ("req_down", ctypes.c_int32 * 5),
-        ("pressed_int", ctypes.c_int32 * 5),
-        ("pressed_up", ctypes.c_int32 * 5),
-        ("pressed_down", ctypes.c_int32 * 5),
-        ("ptime_int", ctypes.c_int32 * 5),
-        ("ptime_up", ctypes.c_int32 * 5),
-        ("ptime_down", ctypes.c_int32 * 5),
-        ("led_int", ctypes.c_int32 * 5),
-        ("led_up", ctypes.c_int32 * 5),
-        ("led_down", ctypes.c_int32 * 5),
-        ("btime_int", ctypes.c_int32 * 5),
-        ("btime_up", ctypes.c_int32 * 5),
-        ("btime_down", ctypes.c_int32 * 5),
-        ("has_obj_up", ctypes.c_int32),
-        ("has_obj_down", ctypes.c_int32),
-        ("at_obj_up", ctypes.c_int32),
-        ("at_obj_down", ctypes.c_int32),
-        ("has_above_up", ctypes.c_int32),
-        ("has_below_down", ctypes.c_int32),
-        ("pref_dir", ctypes.c_int32),
-    ]
-
-
-def find_c_compiler():
-    for name in ("gcc", "clang", "cc", "x86_64-w64-mingw32-gcc", "cl"):
-        found = shutil.which(name)
-        if found:
-            return found
-
-    if platform.system() == "Windows":
-        candidates = [
-            r"C:\msys64\ucrt64\bin\gcc.exe",
-            r"C:\msys64\mingw64\bin\gcc.exe",
-            r"C:\msys64\clang64\bin\clang.exe",
-            r"C:\MinGW\bin\gcc.exe",
-            r"C:\TDM-GCC-64\bin\gcc.exe",
-        ]
-        candidates.extend(glob.glob(r"C:\Program Files*\*\*\bin\gcc.exe"))
-        for path in candidates:
-            if os.path.isfile(path):
-                return path
-    return None
-
-
-def has_all_c_files(directory: Path) -> bool:
-    return all((directory / fname).is_file() for fname in REQUIRED_C_FILES)
-
-
 class ElevatorBRuntime:
-    def __init__(self, src_dir: Path):
-        self.src_dir = Path(src_dir).resolve()
-        missing = [f for f in REQUIRED_C_FILES if not (self.src_dir / f).is_file()]
-        if missing:
-            raise FileNotFoundError(
-                f"Arquivos C/H nao encontrados em {self.src_dir}:\n" + ", ".join(missing)
-            )
-
-        compiler = find_c_compiler()
-        if not compiler:
-            raise RuntimeError(
-                "Nenhum compilador C (gcc, clang, cc ou cl) encontrado no PATH."
-            )
-
-        self.compiler = compiler
-        self._tmpdir = Path(tempfile.mkdtemp(prefix="elevator_b_gui_"))
-        atexit.register(self._cleanup)
-
-        bridge_c = self._tmpdir / "_elevator_b_bridge.c"
-        bridge_c.write_text(BRIDGE_C_SOURCE, encoding="utf-8")
-
-        sys_name = platform.system()
-        if sys_name == "Windows":
-            lib_name = "elevator_b_bridge.dll"
-        elif sys_name == "Darwin":
-            lib_name = "libelevator_b_bridge.dylib"
-        else:
-            lib_name = "libelevator_b_bridge.so"
-        lib_path = self._tmpdir / lib_name
-
-        if Path(compiler).stem.lower() == "cl":
-            cmd = [
-                compiler,
-                "/nologo",
-                "/LD",
-                "/O2",
-                f"/I{self.src_dir}",
-                str(bridge_c),
-                f"/Fe:{lib_path}",
-            ]
-        else:
-            cmd = [compiler, "-shared", "-O2"]
-            if sys_name != "Windows":
-                cmd.append("-fPIC")
-            cmd.extend([f"-I{self.src_dir}", str(bridge_c), "-o", str(lib_path)])
-
-        proc = subprocess.run(cmd, cwd=str(self._tmpdir), capture_output=True, text=True)
+    def __init__(self):
+        proc = subprocess.run(["make", "-C", str(HERE)], capture_output=True, text=True)
         if proc.returncode != 0:
             raise RuntimeError(
-                f"Erro na compilacao:\n{' '.join(cmd)}\n\n{proc.stdout}\n{proc.stderr}"
+                f"make falhou (rodou visualization/copy_files.py?):\n{proc.stdout}\n{proc.stderr}"
             )
-
-        self.lib = ctypes.CDLL(str(lib_path))
-        self._configure_signatures()
+        self.lib = ctypes.CDLL(str(LIB_PATH))
+        consts = (HERE / "build" / "constants.h").read_text()
+        self.consts = {
+            k: int(v) for k, v in re.findall(r"equipments__(k\w+) (\d+)", consts)
+        }
         self.init()
 
-    def _cleanup(self):
-        shutil.rmtree(self._tmpdir, ignore_errors=True)
+    def _get(self, fn, ctype=ctypes.c_int32, *args):
+        out = ctype()
+        getattr(self.lib, fn)(*args, ctypes.byref(out))
+        return int(out.value)
 
-    def _configure_signatures(self):
-        for fn in (
-            "b_init",
-            "b_tick_main",
-            "b_tick_visors",
-            "b_tick_buttons",
-            "b_button_open",
-            "b_button_close",
-            "b_block_door",
-            "b_unblock_door",
-            "b_toggle_maintenance",
-        ):
-            f = getattr(self.lib, fn)
-            f.argtypes = []
-            f.restype = None
+    def _var(self, name, ctype=ctypes.c_int32):
+        return int(ctype.in_dll(self.lib, name).value)
 
-        for fn in (
-            "b_press_level",
-            "b_press_up",
-            "b_press_down",
-            "b_release_level",
-            "b_release_up",
-            "b_release_down",
-            "b_add_passenger",
-            "b_remove_passenger",
-        ):
-            f = getattr(self.lib, fn)
-            f.argtypes = [ctypes.c_int32]
-            f.restype = None
+    def _row(self, name, ctype, kind):
+        # c_*[kind][floor], floors 1..5 (slot 0 is a dummy) -> list indexed by floor-1
+        arr = (ctype * (self.consts["kNLevels"] + 1) * 3).in_dll(self.lib, name)
+        return [int(arr[kind][f]) for f in range(1, self.consts["kNLevels"] + 1)]
 
-        self.lib.b_get_snapshot.argtypes = [ctypes.POINTER(ElevatorSnapshot)]
-        self.lib.b_get_snapshot.restype = None
+    def snapshot(self) -> SimpleNamespace:
+        get, var, row, B = self._get, self._var, self._row, ctypes.c_bool
+        n = range(1, self.consts["kNLevels"] + 1)
+        s = SimpleNamespace(
+            level=get("equipments__GetLevel"),
+            direction=get("equipments__GetDirection"),
+            broader_direction=get("controller__GetBroaderDirection"),
+            door=get("equipments__GetDoor"),
+            door_open_time=get("equipments__GetDoorOpenTime"),
+            door_blocked=get("equipments__GetDoorBlocked", B),
+            weight=get("equipments__GetWeight"),
+            n_passengers=get("equipments__GetNPassengers"),
+            is_maintenance=get("equipments__GetIsMaintenance", B),
+            maintenance_requested=get("equipments__GetMaintenanceRequested", B),
+            can_close=get("equipments__CanClose", B),
+            state=get("controller__GetState"),
+            phase=var("main__phase"),
+            exception=var("main__exception", B),
+            ext_mode=var("visors__ext_mode"),
+            int_mode=var("visors__int_mode"),
+            visor_level=var("visors__visor_level"),
+            visor_dir=var("visors__visor_dir"),
+            max_levels=self.consts["kNLevels"],
+            max_door_open_time=self.consts["kMaxDoorOpenTime"],
+            max_weight=self.consts["kMaxWeight"],
+            max_passengers=self.consts["kMaxPassengers"],
+            has_obj_up=get("objectives__has_objective_up", B),
+            has_obj_down=get("objectives__has_objective_down", B),
+            at_obj_up=get("objectives__at_objective_up", B),
+            at_obj_down=get("objectives__at_objective_down", B),
+            has_above_up=get("objectives__has_objective_above_up", B),
+            has_below_down=get("objectives__has_objective_below_down", B),
+            pref_dir=get("objectives__preferred_direction"),
+        )
+        # per floor lists (index = floor - 1); kind 0 = cabin, 1 = UP, 2 = DOWN
+        s.req_int = [get("buttons__GetRequest", B, f) for f in n]
+        s.req_up = [get("buttons__GetUpRequest", B, f) for f in n]
+        s.req_down = [get("buttons__GetDownRequest", B, f) for f in n]
+        for suffix, kind in (("int", 0), ("up", 1), ("down", 2)):
+            setattr(s, f"pressed_{suffix}", row("buttons__c_pressed", B, kind))
+            setattr(
+                s, f"ptime_{suffix}", row("buttons__c_press_time", ctypes.c_int32, kind)
+            )
+            setattr(s, f"led_{suffix}", row("buttons__c_leds", ctypes.c_int32, kind))
+            setattr(s, f"btime_{suffix}", row("buttons__c_blink", ctypes.c_int32, kind))
+        return s
 
-    def snapshot(self) -> ElevatorSnapshot:
-        snap = ElevatorSnapshot()
-        self.lib.b_get_snapshot(ctypes.byref(snap))
-        return snap
+    def init(self):
+        self.lib.main__INITIALISATION()
 
-    def init(self): self.lib.b_init()
-    def tick_main(self): self.lib.b_tick_main()
-    def tick_visors(self): self.lib.b_tick_visors()
-    def tick_buttons(self): self.lib.b_tick_buttons()
-    def press_level(self, num: int): self.lib.b_press_level(num)
-    def press_up(self, num: int): self.lib.b_press_up(num)
-    def press_down(self, num: int): self.lib.b_press_down(num)
-    def release_level(self, num: int): self.lib.b_release_level(num)
-    def release_up(self, num: int): self.lib.b_release_up(num)
-    def release_down(self, num: int): self.lib.b_release_down(num)
-    def button_open(self): self.lib.b_button_open()
-    def button_close(self): self.lib.b_button_close()
-    def block_door(self): self.lib.b_block_door()
-    def unblock_door(self): self.lib.b_unblock_door()
-    def add_passenger(self, weighs: int): self.lib.b_add_passenger(weighs)
-    def remove_passenger(self, weighs: int): self.lib.b_remove_passenger(weighs)
-    def toggle_maintenance(self): self.lib.b_toggle_maintenance()
+    def tick_main(self):
+        self.lib.main__TickMain()
+
+    def tick_visors(self):
+        self.lib.main__TickVisors()
+
+    def tick_buttons(self):
+        self.lib.main__TickButtons()
+
+    def press_level(self, num: int):
+        self.lib.buttons__press_level(num)
+
+    def press_up(self, num: int):
+        self.lib.buttons__press_up(num)
+
+    def press_down(self, num: int):
+        self.lib.buttons__press_down(num)
+
+    def release_level(self, num: int):
+        self.lib.buttons__release_level(num)
+
+    def release_up(self, num: int):
+        self.lib.buttons__release_up(num)
+
+    def release_down(self, num: int):
+        self.lib.buttons__release_down(num)
+
+    def button_open(self):
+        self.lib.controller__button_open()
+
+    def button_close(self):
+        self.lib.controller__button_close()
+
+    def block_door(self):
+        self.lib.equipments__BlockDoor()
+
+    def unblock_door(self):
+        self.lib.equipments__UnblockDoor()
+
+    def add_passenger(self, weighs: int):
+        self.lib.equipments__AddPassenger(weighs)
+
+    def remove_passenger(self, weighs: int):
+        self.lib.equipments__RemovePassenger(weighs)
+
+    def toggle_maintenance(self):
+        self.lib.equipments__ToggleMaintenanceKey()
 
 
 BG_DARK = "#111827"
@@ -505,7 +238,9 @@ class ElevatorGUI:
         self._blink_loop()
 
     def _build_ui(self):
-        top = tk.Frame(self.root, bg=BG_CARD, highlightthickness=1, highlightbackground=BORDER)
+        top = tk.Frame(
+            self.root, bg=BG_CARD, highlightthickness=1, highlightbackground=BORDER
+        )
         top.pack(fill="x", padx=10, pady=(10, 6))
 
         tk.Label(
@@ -522,7 +257,11 @@ class ElevatorGUI:
         phase_box.pack(side="left", padx=12, pady=6)
 
         self.phase_labels = {}
-        for p_id, p_name in ((PHASE_MAIN, "Main"), (PHASE_VISORS, "Visores"), (PHASE_BUTTONS, "Botões")):
+        for p_id, p_name in (
+            (PHASE_MAIN, "Main"),
+            (PHASE_VISORS, "Visores"),
+            (PHASE_BUTTONS, "Botões"),
+        ):
             lbl = tk.Label(
                 phase_box,
                 text=p_name,
@@ -663,7 +402,9 @@ class ElevatorGUI:
         self._build_col_controls_and_status(main_area)
 
     def _make_card(self, parent, title: str):
-        card = tk.Frame(parent, bg=BG_CARD, highlightthickness=1, highlightbackground=BORDER)
+        card = tk.Frame(
+            parent, bg=BG_CARD, highlightthickness=1, highlightbackground=BORDER
+        )
         hdr = tk.Frame(card, bg="#18212f")
         hdr.pack(fill="x")
         tk.Label(
@@ -687,7 +428,9 @@ class ElevatorGUI:
         body.columnconfigure(1, weight=2)
         body.rowconfigure(0, weight=1)
 
-        self.canvas = tk.Canvas(body, bg=BG_PANEL, highlightthickness=1, highlightbackground=BORDER)
+        self.canvas = tk.Canvas(
+            body, bg=BG_PANEL, highlightthickness=1, highlightbackground=BORDER
+        )
         self.canvas.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
         self.canvas.bind("<Configure>", lambda e: self._draw_shaft(self.rt.snapshot()))
 
@@ -733,7 +476,9 @@ class ElevatorGUI:
                 b_up.pack(side="left", expand=True, fill="both", padx=2)
                 self.hall_up_btns[floor] = b_up
             else:
-                tk.Frame(btn_row, bg=BG_DARK).pack(side="left", expand=True, fill="both", padx=2)
+                tk.Frame(btn_row, bg=BG_DARK).pack(
+                    side="left", expand=True, fill="both", padx=2
+                )
 
             if floor >= 2:
                 b_dn = tk.Button(
@@ -749,7 +494,9 @@ class ElevatorGUI:
                 b_dn.pack(side="left", expand=True, fill="both", padx=2)
                 self.hall_down_btns[floor] = b_dn
             else:
-                tk.Frame(btn_row, bg=BG_DARK).pack(side="left", expand=True, fill="both", padx=2)
+                tk.Frame(btn_row, bg=BG_DARK).pack(
+                    side="left", expand=True, fill="both", padx=2
+                )
 
     def _build_col_cabin_and_visors(self, parent):
         col = tk.Frame(parent, bg=BG_DARK)
@@ -761,7 +508,9 @@ class ElevatorGUI:
         vcard, vbody = self._make_card(col, "Visores")
         vcard.grid(row=0, column=0, sticky="nsew", pady=(0, 8))
 
-        tk.Label(vbody, text="Visor externo", bg=BG_CARD, fg=FG_MUTED, font=("Segoe UI", 8)).pack(anchor="w")
+        tk.Label(
+            vbody, text="Visor externo", bg=BG_CARD, fg=FG_MUTED, font=("Segoe UI", 8)
+        ).pack(anchor="w")
         self.ext_visor_box = tk.Frame(
             vbody,
             bg="#020617",
@@ -792,7 +541,9 @@ class ElevatorGUI:
         )
         self.lbl_ext_mode.pack(side="right")
 
-        tk.Label(vbody, text="Visor interno", bg=BG_CARD, fg=FG_MUTED, font=("Segoe UI", 8)).pack(anchor="w")
+        tk.Label(
+            vbody, text="Visor interno", bg=BG_CARD, fg=FG_MUTED, font=("Segoe UI", 8)
+        ).pack(anchor="w")
         self.int_visor_box = tk.Frame(
             vbody,
             bg="#020617",
@@ -829,7 +580,9 @@ class ElevatorGUI:
 
         self.lbl_weight_val, self.bar_weight = self._make_meter(meters, 0, "Peso:")
         self.lbl_pass_val, self.bar_pass = self._make_meter(meters, 1, "Passageiros:")
-        self.lbl_dtime_val, self.bar_dtime = self._make_meter(meters, 2, "Porta aberta:")
+        self.lbl_dtime_val, self.bar_dtime = self._make_meter(
+            meters, 2, "Porta aberta:"
+        )
 
         pcard, pbody = self._make_card(col, "Cabine")
         pcard.grid(row=1, column=0, sticky="nsew")
@@ -841,7 +594,13 @@ class ElevatorGUI:
         for r in range(3):
             grid_btns.rowconfigure(r, weight=1)
 
-        for floor, r, c, span in ((5, 0, 0, 1), (4, 0, 1, 1), (3, 1, 0, 1), (2, 1, 1, 1), (1, 2, 0, 2)):
+        for floor, r, c, span in (
+            (5, 0, 0, 1),
+            (4, 0, 1, 1),
+            (3, 1, 0, 1),
+            (2, 1, 1, 1),
+            (1, 2, 0, 2),
+        ):
             btn = tk.Button(
                 grid_btns,
                 text=str(floor),
@@ -890,10 +649,22 @@ class ElevatorGUI:
         tk.Label(parent, text=label, bg=BG_CARD, fg=FG_TEXT, font=("Segoe UI", 8)).grid(
             row=row, column=0, sticky="w", pady=2
         )
-        bar_canvas = tk.Canvas(parent, height=13, bg=BG_DARK, highlightthickness=1, highlightbackground=BORDER)
+        bar_canvas = tk.Canvas(
+            parent,
+            height=13,
+            bg=BG_DARK,
+            highlightthickness=1,
+            highlightbackground=BORDER,
+        )
         bar_canvas.grid(row=row, column=1, sticky="ew", padx=6, pady=2)
         val_lbl = tk.Label(
-            parent, text="0 / 5", bg=BG_CARD, fg=FG_TEXT, font=("Consolas", 8, "bold"), width=6, anchor="e"
+            parent,
+            text="0 / 5",
+            bg=BG_CARD,
+            fg=FG_TEXT,
+            font=("Consolas", 8, "bold"),
+            width=6,
+            anchor="e",
         )
         val_lbl.grid(row=row, column=2, sticky="e", pady=2)
         return val_lbl, bar_canvas
@@ -911,7 +682,9 @@ class ElevatorGUI:
 
         prow = tk.Frame(ebody, bg=BG_CARD)
         prow.pack(fill="x", pady=(0, 8))
-        tk.Label(prow, text="Peso:", bg=BG_CARD, fg=FG_TEXT, font=("Segoe UI", 8)).pack(side="left")
+        tk.Label(prow, text="Peso:", bg=BG_CARD, fg=FG_TEXT, font=("Segoe UI", 8)).pack(
+            side="left"
+        )
         self.spin_weight = tk.Spinbox(
             prow,
             from_=0,
@@ -1016,10 +789,17 @@ class ElevatorGUI:
             ("exception", "Exceção:"),
         ]
         for r, (key, label) in enumerate(fields):
-            tk.Label(info_grid, text=label, bg=BG_CARD, fg=FG_MUTED, font=("Segoe UI", 8)).grid(
-                row=r, column=0, sticky="w", pady=1
+            tk.Label(
+                info_grid, text=label, bg=BG_CARD, fg=FG_MUTED, font=("Segoe UI", 8)
+            ).grid(row=r, column=0, sticky="w", pady=1)
+            lbl = tk.Label(
+                info_grid,
+                text="-",
+                bg=BG_CARD,
+                fg=FG_TEXT,
+                font=("Consolas", 8, "bold"),
+                anchor="w",
             )
-            lbl = tk.Label(info_grid, text="-", bg=BG_CARD, fg=FG_TEXT, font=("Consolas", 8, "bold"), anchor="w")
             lbl.grid(row=r, column=1, sticky="w", padx=(8, 0), pady=1)
             self.info_vars[key] = lbl
 
@@ -1110,10 +890,18 @@ class ElevatorGUI:
 
     def on_button_close(self):
         snap = self.rt.snapshot()
-        if snap.direction == DIR_STOPPED and snap.is_maintenance == 0 and snap.door == DOOR_OPEN:
+        if (
+            snap.direction == DIR_STOPPED
+            and snap.is_maintenance == 0
+            and snap.door == DOOR_OPEN
+        ):
             self.rt.button_close()
             after = self.rt.snapshot()
-            self.log("Fechar porta" if after.door == DOOR_CLOSED else "Fechar porta (bloqueado)")
+            self.log(
+                "Fechar porta"
+                if after.door == DOOR_CLOSED
+                else "Fechar porta (bloqueado)"
+            )
             self.refresh_all()
 
     def on_add_passenger(self):
@@ -1131,7 +919,11 @@ class ElevatorGUI:
 
     def on_remove_passenger(self):
         snap = self.rt.snapshot()
-        if snap.direction != DIR_STOPPED or snap.door != DOOR_OPEN or snap.n_passengers <= 0:
+        if (
+            snap.direction != DIR_STOPPED
+            or snap.door != DOOR_OPEN
+            or snap.n_passengers <= 0
+        ):
             return
         try:
             w = max(0, int(self.spin_weight.get()))
@@ -1173,7 +965,9 @@ class ElevatorGUI:
             prev_st, prev_lv = snap.state, snap.level
             self.rt.tick_main()
             after = self.rt.snapshot()
-            self.log(f"Main: {STATE_LABELS[prev_st]} ({prev_lv}) → {STATE_LABELS[after.state]} ({after.level})")
+            self.log(
+                f"Main: {STATE_LABELS[prev_st]} ({prev_lv}) → {STATE_LABELS[after.state]} ({after.level})"
+            )
         elif snap.phase == PHASE_VISORS:
             self.rt.tick_visors()
             self.log("Visores atualizados")
@@ -1230,8 +1024,9 @@ class ElevatorGUI:
         self.log("Reset.")
         self.refresh_all()
 
-
-    def _style_call_button(self, btn: tk.Button, base_text: str, led: int, pressed: int, ptime: int):
+    def _style_call_button(
+        self, btn: tk.Button, base_text: str, led: int, pressed: int, ptime: int
+    ):
         if led == LED_BLINK:
             bg = "#06b6d4" if self.blink_on else "#f59e0b"
             fg = "#111827"
@@ -1262,17 +1057,17 @@ class ElevatorGUI:
         h = max(canvas.winfo_height(), 13)
         canvas.delete("all")
         ratio = min(1.0, val / max(1, max_val))
-        if val > max_val:
+        # the sensors saturate at the max: reading == max already means "at or above the limit"
+        if val >= max_val:
             color = "#ef4444"
             label.config(fg="#ef4444")
-        elif val == max_val:
-            color = "#f59e0b"
-            label.config(fg="#f59e0b")
         else:
             color = "#22c55e"
             label.config(fg=FG_TEXT)
         if ratio > 0:
-            canvas.create_rectangle(1, 1, int((w - 2) * ratio), h - 1, fill=color, outline="")
+            canvas.create_rectangle(
+                1, 1, int((w - 2) * ratio), h - 1, fill=color, outline=""
+            )
 
     def refresh_all(self):
         snap = self.rt.snapshot()
@@ -1286,28 +1081,51 @@ class ElevatorGUI:
 
         for floor, btn in self.hall_up_btns.items():
             i = floor - 1
-            self._style_call_button(btn, "▲", snap.led_up[i], snap.pressed_up[i], snap.ptime_up[i])
+            self._style_call_button(
+                btn, "▲", snap.led_up[i], snap.pressed_up[i], snap.ptime_up[i]
+            )
         for floor, btn in self.hall_down_btns.items():
             i = floor - 1
-            self._style_call_button(btn, "▼", snap.led_down[i], snap.pressed_down[i], snap.ptime_down[i])
+            self._style_call_button(
+                btn, "▼", snap.led_down[i], snap.pressed_down[i], snap.ptime_down[i]
+            )
         for floor, btn in self.cabin_btns.items():
             i = floor - 1
-            self._style_call_button(btn, str(floor), snap.led_int[i], snap.pressed_int[i], snap.ptime_int[i])
+            self._style_call_button(
+                btn, str(floor), snap.led_int[i], snap.pressed_int[i], snap.ptime_int[i]
+            )
 
-        arrow = "▲" if snap.visor_dir > 0 else ("▼" if snap.visor_dir < 0 else "■")
-        ext_txt, ext_fg, ext_bg = DISP_STYLES.get(snap.ext_mode, ("?", FG_TEXT, BG_PANEL))
+        arrow = (
+            "▲"
+            if snap.visor_dir == DIR_UP
+            else ("▼" if snap.visor_dir == DIR_DOWN else "■")
+        )
+        ext_txt, ext_fg, ext_bg = DISP_STYLES.get(
+            snap.ext_mode, ("?", FG_TEXT, BG_PANEL)
+        )
         self.lbl_ext_num.config(text=f"{snap.visor_level}  {arrow}", fg=ext_fg)
         self.lbl_ext_mode.config(text=ext_txt, fg=ext_fg, bg=ext_bg)
         self.ext_visor_box.config(highlightbackground=ext_fg)
 
-        int_txt, int_fg, int_bg = DISP_STYLES.get(snap.int_mode, ("?", FG_TEXT, BG_PANEL))
+        int_txt, int_fg, int_bg = DISP_STYLES.get(
+            snap.int_mode, ("?", FG_TEXT, BG_PANEL)
+        )
         self.lbl_int_num.config(text=f"{snap.visor_level}  {arrow}", fg=int_fg)
         self.lbl_int_mode.config(text=int_txt, fg=int_fg, bg=int_bg)
         self.int_visor_box.config(highlightbackground=int_fg)
 
-        self._update_meter(self.bar_weight, self.lbl_weight_val, snap.weight, snap.max_weight)
-        self._update_meter(self.bar_pass, self.lbl_pass_val, snap.n_passengers, snap.max_passengers)
-        self._update_meter(self.bar_dtime, self.lbl_dtime_val, snap.door_open_time, snap.max_door_open_time)
+        self._update_meter(
+            self.bar_weight, self.lbl_weight_val, snap.weight, snap.max_weight
+        )
+        self._update_meter(
+            self.bar_pass, self.lbl_pass_val, snap.n_passengers, snap.max_passengers
+        )
+        self._update_meter(
+            self.bar_dtime,
+            self.lbl_dtime_val,
+            snap.door_open_time,
+            snap.max_door_open_time,
+        )
 
         can_open_btn = (
             snap.direction == DIR_STOPPED
@@ -1360,7 +1178,9 @@ class ElevatorGUI:
             self.btn_maint.config(text="Manutenção: OFF", bg="#475569")
 
         st_color = STATE_COLORS.get(snap.state, "#475569")
-        self.lbl_state_pill.config(text=STATE_LABELS.get(snap.state, str(snap.state)), bg=st_color)
+        self.lbl_state_pill.config(
+            text=STATE_LABELS.get(snap.state, str(snap.state)), bg=st_color
+        )
 
         if snap.door == DOOR_OPEN:
             if snap.door_open_time >= snap.max_door_open_time:
@@ -1388,10 +1208,16 @@ class ElevatorGUI:
 
         self.info_vars["level"].config(text=f"{snap.level} / {snap.max_levels}")
         self.info_vars["direction"].config(text=DIR_LABELS.get(snap.direction, "?"))
-        self.info_vars["broader_dir"].config(text=DIR_LABELS.get(snap.broader_direction, "?"))
+        self.info_vars["broader_dir"].config(
+            text=DIR_LABELS.get(snap.broader_direction, "?")
+        )
         self.info_vars["door"].config(
             text=door_txt,
-            fg="#ef4444" if snap.door_open_time >= snap.max_door_open_time else ("#38bdf8" if snap.door == DOOR_OPEN else FG_TEXT),
+            fg=(
+                "#ef4444"
+                if snap.door_open_time >= snap.max_door_open_time
+                else ("#38bdf8" if snap.door == DOOR_OPEN else FG_TEXT)
+            ),
         )
         self.info_vars["door_blocked"].config(
             text="Sim" if snap.door_blocked else "Não",
@@ -1399,7 +1225,11 @@ class ElevatorGUI:
         )
         self.info_vars["maint"].config(
             text=maint_txt,
-            fg="#f59e0b" if (snap.is_maintenance or snap.maintenance_requested) else FG_TEXT,
+            fg=(
+                "#f59e0b"
+                if (snap.is_maintenance or snap.maintenance_requested)
+                else FG_TEXT
+            ),
         )
         self.info_vars["can_close"].config(
             text="Sim" if snap.can_close else "Não",
@@ -1413,7 +1243,7 @@ class ElevatorGUI:
 
         self._draw_shaft(snap)
 
-    def _draw_shaft(self, snap: ElevatorSnapshot):
+    def _draw_shaft(self, snap):
         c = self.canvas
         c.delete("all")
         w = max(c.winfo_width(), 200)
@@ -1425,15 +1255,34 @@ class ElevatorGUI:
         shaft_right = w - pad_x
         floor_h = (h - 2 * pad_y) / 5.0
 
-        c.create_rectangle(shaft_left, pad_y, shaft_right, h - pad_y, fill="#020617", outline="#374151", width=2)
-        c.create_line(shaft_left + 10, pad_y, shaft_left + 10, h - pad_y, fill="#1f2937", width=3)
-        c.create_line(shaft_right - 10, pad_y, shaft_right - 10, h - pad_y, fill="#1f2937", width=3)
+        c.create_rectangle(
+            shaft_left,
+            pad_y,
+            shaft_right,
+            h - pad_y,
+            fill="#020617",
+            outline="#374151",
+            width=2,
+        )
+        c.create_line(
+            shaft_left + 10, pad_y, shaft_left + 10, h - pad_y, fill="#1f2937", width=3
+        )
+        c.create_line(
+            shaft_right - 10,
+            pad_y,
+            shaft_right - 10,
+            h - pad_y,
+            fill="#1f2937",
+            width=3,
+        )
 
         for floor in range(1, 6):
             idx_from_top = 5 - floor
             y_top = pad_y + idx_from_top * floor_h
             y_bot = y_top + floor_h
-            c.create_line(shaft_left, y_bot, shaft_right, y_bot, fill="#1f2937", dash=(4, 4))
+            c.create_line(
+                shaft_left, y_bot, shaft_right, y_bot, fill="#1f2937", dash=(4, 4)
+            )
 
             is_here = snap.level == floor
             c.create_text(
@@ -1475,18 +1324,33 @@ class ElevatorGUI:
             border_col = "#ef4444"
 
         interior_col = "#1f2937" if not snap.is_maintenance else "#422006"
-        c.create_rectangle(cab_left, cab_top, cab_right, cab_bot, fill=interior_col, outline=border_col, width=3)
+        c.create_rectangle(
+            cab_left,
+            cab_top,
+            cab_right,
+            cab_bot,
+            fill=interior_col,
+            outline=border_col,
+            width=3,
+        )
 
         if snap.n_passengers > 0:
             shown = min(snap.n_passengers, 8)
             spacing = (cab_w - 20) / max(shown, 1)
-            over = snap.n_passengers > snap.max_passengers or snap.weight > snap.max_weight
+            over = (
+                snap.n_passengers >= snap.max_passengers
+                or snap.weight >= snap.max_weight
+            )
             p_col = "#ef4444" if over else "#38bdf8"
             for p in range(shown):
                 px = cab_left + 10 + spacing * (p + 0.5)
                 py_head = cab_bot - 26
-                c.create_oval(px - 4, py_head - 4, px + 4, py_head + 4, fill=p_col, outline="")
-                c.create_rectangle(px - 4, py_head + 5, px + 4, cab_bot - 6, fill=p_col, outline="")
+                c.create_oval(
+                    px - 4, py_head - 4, px + 4, py_head + 4, fill=p_col, outline=""
+                )
+                c.create_rectangle(
+                    px - 4, py_head + 5, px + 4, cab_bot - 6, fill=p_col, outline=""
+                )
 
         half_w = cab_w / 2.0
         leaf_w = max(4.0, half_w * (1.0 - 0.85 * self.anim_door_open))
@@ -1497,20 +1361,49 @@ class ElevatorGUI:
             door_fill = "#6d28d9"
 
         c.create_rectangle(
-            cab_left + 2, cab_top + 2, cab_left + leaf_w, cab_bot - 2,
-            fill=door_fill, outline="#9ca3af", width=1,
+            cab_left + 2,
+            cab_top + 2,
+            cab_left + leaf_w,
+            cab_bot - 2,
+            fill=door_fill,
+            outline="#9ca3af",
+            width=1,
         )
         c.create_rectangle(
-            cab_right - leaf_w, cab_top + 2, cab_right - 2, cab_bot - 2,
-            fill=door_fill, outline="#9ca3af", width=1,
+            cab_right - leaf_w,
+            cab_top + 2,
+            cab_right - 2,
+            cab_bot - 2,
+            fill=door_fill,
+            outline="#9ca3af",
+            width=1,
         )
 
         if snap.door_blocked:
             y_beam = (cab_top + cab_bot) / 2
-            c.create_line(cab_left + 4, y_beam, cab_right - 4, y_beam, fill="#ef4444", width=3, dash=(6, 3))
+            c.create_line(
+                cab_left + 4,
+                y_beam,
+                cab_right - 4,
+                y_beam,
+                fill="#ef4444",
+                width=3,
+                dash=(6, 3),
+            )
 
-        dir_sym = "▲" if snap.direction == DIR_UP else ("▼" if snap.direction == DIR_DOWN else "■")
-        c.create_rectangle(cab_left + 8, cab_top + 4, cab_right - 8, cab_top + 20, fill="#020617", outline="")
+        dir_sym = (
+            "▲"
+            if snap.direction == DIR_UP
+            else ("▼" if snap.direction == DIR_DOWN else "■")
+        )
+        c.create_rectangle(
+            cab_left + 8,
+            cab_top + 4,
+            cab_right - 8,
+            cab_top + 20,
+            fill="#020617",
+            outline="",
+        )
         c.create_text(
             cx,
             cab_top + 12,
@@ -1548,41 +1441,34 @@ class ElevatorGUI:
         for floor, btn in self.hall_up_btns.items():
             i = floor - 1
             if snap.led_up[i] == LED_BLINK:
-                self._style_call_button(btn, "▲", snap.led_up[i], snap.pressed_up[i], snap.ptime_up[i])
+                self._style_call_button(
+                    btn, "▲", snap.led_up[i], snap.pressed_up[i], snap.ptime_up[i]
+                )
         for floor, btn in self.hall_down_btns.items():
             i = floor - 1
             if snap.led_down[i] == LED_BLINK:
-                self._style_call_button(btn, "▼", snap.led_down[i], snap.pressed_down[i], snap.ptime_down[i])
+                self._style_call_button(
+                    btn, "▼", snap.led_down[i], snap.pressed_down[i], snap.ptime_down[i]
+                )
         for floor, btn in self.cabin_btns.items():
             i = floor - 1
             if snap.led_int[i] == LED_BLINK:
-                self._style_call_button(btn, str(floor), snap.led_int[i], snap.pressed_int[i], snap.ptime_int[i])
+                self._style_call_button(
+                    btn,
+                    str(floor),
+                    snap.led_int[i],
+                    snap.pressed_int[i],
+                    snap.ptime_int[i],
+                )
         self.root.after(280, self._blink_loop)
-
-
-def resolve_source_dir(root: tk.Tk) -> Path:
-    if len(sys.argv) > 1:
-        p = Path(sys.argv[1]).resolve()
-        if has_all_c_files(p):
-            return p
-
-    for candidate in (Path(__file__).resolve().parent, Path.cwd()):
-        if has_all_c_files(candidate):
-            return candidate
-
-    chosen = filedialog.askdirectory(title="Pasta dos arquivos C")
-    if not chosen:
-        sys.exit(0)
-    return Path(chosen).resolve()
 
 
 def main():
     root = tk.Tk()
     root.withdraw()
 
-    src_dir = resolve_source_dir(root)
     try:
-        runtime = ElevatorBRuntime(src_dir)
+        runtime = ElevatorBRuntime()
     except Exception as exc:
         messagebox.showerror("Erro", str(exc))
         sys.exit(1)
